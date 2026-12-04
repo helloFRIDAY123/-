@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通话录音要点核对工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314524A'/%3E%3Cg fill='%23F2F4F3'%3E%3Crect x='6' y='13' width='2' height='6'/%3E%3Crect x='10' y='9' width='2' height='14'/%3E%3Crect x='14' y='5' width='2' height='22'/%3E%3Crect x='18' y='11' width='2' height='10'/%3E%3Crect x='22' y='8' width='2' height='16'/%3E%3Crect x='26' y='13' width='2' height='6'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{
+  --paper:#EEF1F0;
+  --surface:#FFFFFF;
+  --surface-2:#F7F9F8;
+  --ink:#131F1E;
+  --ink-2:#4A5A58;
+  --ink-3:#7B8A87;
+  --line:#D3DAD8;
+  --line-2:#E4E9E8;
+  --brand:#14524A;
+  --brand-2:#1D6B60;
+  --brand-soft:#E2EDEA;
+  --ok:#1E6B4F;
+  --ok-soft:#E3F0E9;
+  --warn:#9A6516;
+  --warn-soft:#F7EEDD;
+  --bad:#9E3527;
+  --bad-soft:#F6E6E3;
+  --radius:3px;
+  --mono:"Cascadia Mono","Consolas","SFMono-Regular",monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;
+}
+button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit}
+::selection{background:#14524A;color:#fff}
+
+/* ---------- 布局 ---------- */
+.app{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100vh}
+.rail{
+  background:var(--brand);color:#E9F1EF;padding:22px 18px 18px;
+  display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;gap:10px;align-items:flex-start}
+.brand svg{flex:0 0 26px;margin-top:2px}
+.brand h1{font-size:15px;font-weight:600;letter-spacing:.04em;margin:0;line-height:1.4}
+.brand p{margin:2px 0 0;font-size:11px;color:#9EBAB4;letter-spacing:.08em}
+.steps{display:flex;flex-direction:column;gap:2px}
+.step{
+  display:grid;grid-template-columns:26px minmax(0,1fr);align-items:start;gap:8px;
+  background:none;border:0;border-left:2px solid transparent;color:#B9CCC8;
+  text-align:left;padding:9px 10px;cursor:pointer;transition:background .12s,color .12s;
+}
+.step:hover{background:#194F48;color:#F2F7F6}
+.step.on{background:#0E4038;color:#FFFFFF;border-left-color:#7FC5B3}
+.step .no{font-family:var(--mono);font-size:11px;color:#7FA69E;padding-top:2px}
+.step.on .no{color:#7FC5B3}
+.step .lb{font-size:13px;font-weight:600}
+.step .sb{font-size:11px;color:#8FAFA8;display:block;margin-top:1px}
+.step.on .sb{color:#95BEB4}
+.rail-foot{margin-top:auto;font-size:11px;color:#8FAFA8;line-height:1.7;display:flex;flex-direction:column;gap:10px}
+.rail-foot .engine{
+  border:1px solid #2A6259;padding:6px 8px;display:flex;align-items:center;gap:6px;
+  font-size:11px;color:#CFE3DE
+}
+.mini-dot{width:6px;height:6px;background:#7FC5B3;display:inline-block;flex:0 0 6px}
+.rail-actions{display:flex;gap:6px}
+.rail-btn{
+  flex:1;background:none;border:1px solid #2A6259;color:#CFE3DE;padding:6px 0;cursor:pointer;
+  font-size:11px;letter-spacing:.02em;
+}
+.rail-btn:hover{background:#194F48;color:#fff}
+
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{
+  position:sticky;top:0;z-index:20;background:rgba(238,241,240,.94);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--line);padding:12px 26px;display:flex;align-items:center;gap:14px;
+}
+.topbar h2{margin:0;font-size:17px;font-weight:600;letter-spacing:.02em}
+.topbar .crumb{font-size:12px;color:var(--ink-3);font-family:var(--mono)}
+.topbar .spacer{flex:1}
+.status-chip{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-2);
+  border:1px solid var(--line);background:var(--surface);padding:4px 9px;white-space:nowrap
+}
+.status-chip b{color:var(--ink);font-weight:600}
+.viewwrap{padding:22px 26px 60px;max-width:1180px;width:100%}
+.view{display:none}
+.view.on{display:block;animation:fade .18s ease-out}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- 基础组件 ---------- */
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;
+}
+.panel + .panel{margin-top:14px}
+.panel-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;flex-wrap:wrap}
+.panel-head h3{margin:0;font-size:14px;font-weight:600;letter-spacing:.02em}
+.panel-head .hint{font-size:12px;color:var(--ink-3)}
+.panel-head .spacer{flex:1}
+.sub{font-size:12px;color:var(--ink-3);margin:4px 0 14px;line-height:1.7}
+.field{margin:0 0 12px}
+.field > label{display:block;font-size:12px;color:var(--ink-2);margin-bottom:5px;letter-spacing:.02em}
+.input,textarea,select{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:2px;
+  padding:8px 10px;outline:none;transition:border-color .12s,box-shadow .12s;
+}
+.input:focus,textarea:focus,select:focus{border-color:var(--brand-2);box-shadow:0 0 0 3px rgba(29,107,96,.12)}
+textarea{resize:vertical;line-height:1.75;font-size:13.5px}
+.input[readonly]{background:var(--surface-2);color:var(--ink-3)}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);
+  color:var(--ink);padding:8px 14px;border-radius:2px;cursor:pointer;font-size:13px;
+  transition:background .12s,border-color .12s,color .12s;white-space:nowrap;
+}
+.btn:hover{border-color:var(--brand-2);color:var(--brand)}
+.btn:disabled{opacity:.5;cursor:not-allowed;border-color:var(--line);color:var(--ink-3)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:var(--brand-2);border-color:var(--brand-2);color:#fff}
+.btn.ghost{background:none;border-color:transparent;color:var(--ink-2);padding:6px 8px}
+.btn.ghost:hover{background:var(--surface-2);color:var(--brand)}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ic{width:15px;height:15px;flex:0 0 15px}
+.badge{
+  display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:2px 7px;border-radius:2px;
+  font-weight:600;letter-spacing:.02em;white-space:nowrap
+}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.idle{background:var(--surface-2);color:var(--ink-3);border:1px solid var(--line-2)}
+.divider{height:1px;background:var(--line-2);margin:16px 0}
+.kv{font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+.empty{
+  border:1px dashed var(--line);padding:26px 18px;text-align:center;color:var(--ink-3);
+  font-size:12.5px;background:var(--surface-2)
+}
+
+/* ---------- 上传区 ---------- */
+.drop{
+  border:1px solid var(--line);background:var(--surface-2);padding:30px 22px;text-align:center;
+  cursor:pointer;transition:border-color .14s,background .14s;
+}
+.drop:hover,.drop.over{border-color:var(--brand-2);background:var(--brand-soft)}
+.drop .big{font-size:13.5px;color:var(--ink);font-weight:600}
+.drop .small{font-size:12px;color:var(--ink-3);margin-top:5px}
+.drop svg{width:26px;height:26px;margin-bottom:8px;opacity:.55}
+
+.audio-box{display:none;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;
+  border:1px solid var(--line);border-left:3px solid var(--brand);padding:12px 14px;background:var(--surface-2)}
+.audio-box.on{display:grid}
+.audio-meta{min-width:0}
+.audio-meta .fn{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.audio-meta .k{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.wave-wrap{margin-top:12px;border:1px solid var(--line);background:#0F2B27;height:64px;position:relative;overflow:hidden}
+.wave-wrap canvas{display:block;width:100%;height:100%}
+.wave-wrap .tip{position:absolute;left:8px;bottom:6px;font-size:10.5px;color:#7FA69E;font-family:var(--mono)}
+audio{width:100%;height:34px;margin-top:10px}
+
+/* ---------- 分段 / 逐字稿 ---------- */
+.seg-list{border:1px solid var(--line);max-height:340px;overflow:auto;background:var(--surface)}
+.seg{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;padding:8px 12px;border-bottom:1px solid var(--line-2);font-size:13px}
+.seg:last-child{border-bottom:0}
+.seg:hover{background:var(--surface-2)}
+.seg.hit{background:#FBF3E4}
+.seg .t{font-family:var(--mono);font-size:11.5px;color:var(--brand-2);cursor:pointer;padding-top:2px}
+.seg .t:hover{text-decoration:underline}
+.seg .x{min-width:0;color:var(--ink);line-height:1.7}
+
+/* ---------- 指标卡 ---------- */
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--line);background:var(--surface)}
+.metric{padding:14px 16px;border-right:1px solid var(--line-2)}
+.metric:last-child{border-right:0}
+.metric .lab{font-size:11.5px;color:var(--ink-3);letter-spacing:.02em}
+.metric .num{font-size:26px;font-weight:600;line-height:1.25;margin-top:2px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.metric .sub2{font-size:11.5px;color:var(--ink-3);margin-top:1px}
+.metric .num.accent{color:var(--brand)}
+.metric .num.bad{color:var(--bad)}
+
+/* ---------- 结果表 ---------- */
+.tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;background:var(--surface)}
+.tbl th{
+  text-align:left;font-size:11.5px;font-weight:600;color:var(--ink-2);letter-spacing:.03em;
+  padding:9px 12px;border-bottom:1px solid var(--line);background:var(--surface-2)
+}
+.tbl td{padding:10px 12px;border-bottom:1px solid var(--line-2);vertical-align:top;line-height:1.65}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.num-cell{font-family:var(--mono);font-size:11.5px;color:var(--ink-3)}
+.tbl td .pt{font-weight:600;display:block;margin-bottom:2px}
+.ev{
+  font-size:12.5px;color:var(--ink-2);background:var(--surface-2);border-left:2px solid var(--brand);
+  padding:5px 8px;line-height:1.65;margin-top:3px
+}
+.ev .tm{font-family:var(--mono);font-size:11px;color:var(--brand-2);cursor:pointer;margin-right:6px}
+.ev .tm:hover{text-decoration:underline}
+.gap-list{margin:4px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.gap-list li{font-size:11.5px;color:var(--bad);background:var(--bad-soft);padding:1px 6px;border-radius:2px}
+.mini{font-size:11.5px;color:var(--ink-3);line-height:1.6}
+
+/* ---------- 录音要点 ---------- */
+.point-cat{margin-bottom:14px}
+.point-cat .ct{font-size:12px;font-weight:600;color:var(--brand);letter-spacing:.03em;display:flex;align-items:center;gap:6px}
+.point-cat .ct .bar{display:inline-block;width:3px;height:12px;background:var(--brand)}
+.point-item{padding:8px 10px;border-left:1px solid var(--line);margin-left:1px;display:grid;grid-template-columns:14px minmax(0,1fr);gap:6px}
+.point-item .d{width:5px;height:5px;background:var(--ink-3);margin-top:9px}
+.point-item .tx{min-width:0}
+.point-item .tx .t{font-size:13px;line-height:1.7}
+.point-item .tx .m{font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-top:1px}
+.point-item.hi .d{background:var(--bad)}
+.point-item.hi .tx .t{color:var(--ink)}
+
+/* ---------- 抽屉 ---------- */
+.scrim{position:fixed;inset:0;background:rgba(19,31,30,.35);opacity:0;pointer-events:none;transition:opacity .18s;z-index:40}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;height:100vh;width:440px;max-width:94vw;background:var(--surface);
+  border-left:1px solid var(--line);transform:translateX(100%);transition:transform .22s ease;
+  z-index:41;display:flex;flex-direction:column;
+}
+.drawer.on{transform:none}
+.drawer-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.drawer-head h3{margin:0;font-size:14px;font-weight:600}
+.drawer-body{padding:18px 20px;overflow:auto;flex:1}
+.drawer-foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;background:var(--surface-2)}
+.engine-tag{font-size:11px;color:var(--ink-3);border:1px solid var(--line);padding:2px 6px;border-radius:2px;margin-left:auto}
+.note-box{font-size:12px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line-2);padding:9px 11px;line-height:1.7}
+.note-box b{color:var(--ink)}
+
+/* ---------- 进度 / toast ---------- */
+.progress{display:none;margin-top:12px}
+.progress.on{display:block}
+.progress .bar{height:4px;background:var(--line-2);overflow:hidden}
+.progress .bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .25s}
+.progress .msg{font-size:11.5px;color:var(--ink-3);margin-top:6px;font-family:var(--mono)}
+.toast-wrap{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{
+  background:#152624;color:#F2F7F6;padding:9px 16px;font-size:12.5px;border-left:3px solid #7FC5B3;
+  box-shadow:0 6px 20px rgba(19,31,30,.18);animation:up .18s ease-out
+}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.spin{width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;display:inline-block;flex:0 0 13px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:980px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto;flex-direction:column;gap:14px;padding:16px}
+  .steps{flex-direction:row;overflow:auto;gap:4px}
+  .step{border-left:0;border-bottom:2px solid transparent;flex:0 0 auto}
+  .step.on{border-bottom-color:#7FC5B3}
+  .rail-foot{margin-top:0;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric:nth-child(2){border-right:0}
+  .topbar{padding:10px 16px}
+  .viewwrap{padding:16px 16px 48px}
+  .audio-box{grid-template-columns:1fr}
+}
+@media print{
+  .rail,.topbar,.drawer,.scrim,.btn,.btn-row,.toast-wrap,.audio-box audio,.drop{display:none!important}
+  .app{display:block}
+  .viewwrap{padding:0;max-width:none}
+  .panel{border:0;padding:0 0 12px}
+  .metrics{border:1px solid #999}
+  body{background:#fff;font-size:11px}
+  .tbl{font-size:10.5px}
+  .seg-list{max-height:none;overflow:visible}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== 侧栏 ===== -->
+  <aside class="rail">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" fill="#0E4038"/><g fill="#F2F4F3"><rect x="6" y="13" width="2" height="6"/><rect x="10" y="9" width="2" height="14"/><rect x="14" y="5" width="2" height="22"/><rect x="18" y="11" width="2" height="10"/><rect x="22" y="8" width="2" height="16"/><rect x="26" y="13" width="2" height="6"/></g></svg>
+      <div>
+        <h1>通话录音要点核对</h1>
+        <p>RECORDING REVIEW DESK</p>
+      </div>
+    </div>
+
+    <nav class="steps" id="steps">
+      <button class="step on" data-view="audio">
+        <span class="no">01</span>
+        <span><span class="lb">录音与转写</span><span class="sb" id="sb-audio">未载入录音</span></span>
+      </button>
+      <button class="step" data-view="notes">
+        <span class="no">02</span>
+        <span><span class="lb">我的手动要点</span><span class="sb" id="sb-notes">0 条</span></span>
+      </button>
+      <button class="step" data-view="compare">
+        <span class="no">03</span>
+        <span><span class="lb">核对结果</span><span class="sb" id="sb-compare">待核对</span></span>
+      </button>
+    </nav>
+
+    <div class="rail-foot">
+      <div class="engine" id="railEngine">
+        <span class="mini-dot"></span><span id="railEngineText">引擎：本地规则</span>
+      </div>
+      <div class="rail-actions">
+        <button class="rail-btn" id="btnSettingsTop">设置</button>
+        <button class="rail-btn" id="btnClearTop">清空</button>
+      </div>
+      <div>录音仅在本机浏览器内处理；启用云端转写时才会上传到你配置的服务商。</div>
+    </div>
+  </aside>
+
+  <!-- ===== 主区 ===== -->
+  <div class="main">
+    <div class="topbar">
+      <h2 id="topTitle">录音与转写</h2>
+      <span class="crumb" id="topCrumb">STEP 01 / 03</span>
+      <div class="spacer"></div>
+      <span class="status-chip">转写 <b id="chipAsr">未配置</b></span>
+      <span class="status-chip">比对 <b id="chipLlm">本地规则</b></span>
+    </div>
+
+    <div class="viewwrap">
+
+      <!-- ===== 视图 1：录音 ===== -->
+      <section class="view on" id="view-audio">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>载入客户通话录音</h3>
+            <span class="hint">支持 mp3 / wav / m4a / ogg / amr 等浏览器可解码格式</span>
+          </div>
+          <p class="sub">拖入文件或用按钮选择。录音只留在本机内存，不会因为“载入”而上传；只有点击“开始转写”并配置了云端服务时才会发送音频片段。</p>
+
+          <div class="drop" id="drop">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0l-3.5 3.5M12 4l3.5 3.5"/><path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
+            <div class="big">把录音文件拖到这里</div>
+            <div class="small">或点击选择文件 · 建议单次通话 60 分钟以内</div>
+            <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.amr,.aac,.flac,.wma" hidden>
+          </div>
+
+          <div class="audio-box" id="audioBox">
+            <div class="audio-meta">
+              <div class="fn" id="audioName">—</div>
+              <div class="k" id="audioInfo">—</div>
+              <div class="wave-wrap"><canvas id="wave"></canvas><span class="tip" id="waveTip">波形待解码</span></div>
+              <audio id="player" controls preload="metadata"></audio>
+            </div>
+            <div class="btn-row" style="align-self:flex-start">
+              <button class="btn sm" id="btnChangeFile">更换</button>
+              <button class="btn sm" id="btnUseInbox">直接粘贴文字稿</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>转写成文字</h3>
+            <span class="hint">未配置云端服务时，可直接导入或粘贴人工逐字稿，后续比对完全离线可用</span>
+            <div class="spacer"></div>
+            <span class="badge idle" id="asrBadge">未配置</span>
+          </div>
+
+          <div class="btn-row" style="margin-bottom:12px">
+            <button class="btn primary" id="btnTranscribe">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v10"/><circle cx="12" cy="16" r="3"/><path d="M6 21h12"/></svg>
+              开始转写
+            </button>
+            <button class="btn" id="btnImportText">导入文字稿（txt / srt / vtt / md）</button>
+            <button class="btn" id="btnPasteText">粘贴文字稿</button>
+            <input type="file" id="textInput" accept=".txt,.srt,.vtt,.md,.csv,.docx" hidden>
+            <span class="mini" id="transcribeHint">音频 40 分钟将自动切成 5 分钟一片顺序上传。</span>
+          </div>
+
+          <div class="progress" id="progBox">
+            <div class="bar"><i id="progBar"></i></div>
+            <div class="msg" id="progMsg">准备中…</div>
+          </div>
+
+          <div id="textEditWrap" style="display:none;margin-top:14px">
+            <div class="field">
+              <label>逐字稿（可直接修正识别错误，改动会参与后续比对）</label>
+              <textarea id="transcriptEdit" rows="9" placeholder="识别出的文字…"></textarea>
+            </div>
+            <div class="btn-row">
+              <button class="btn sm primary" id="btnApplyTranscript">保存逐字稿</button>
+              <button class="btn sm" id="btnBuildSegs">按段落重新切分</button>
+              <span class="mini" id="transcriptStat">0 字</span>
+            </div>
+          </div>
+
+          <div id="segWrap" style="display:none;margin-top:14px">
+            <div class="panel-head" style="margin-bottom:8px">
+              <h3 style="font-size:12.5px">分段浏览</h3>
+              <span class="hint">点击时间戳可跳转播放，黄色为比对命中片段</span>
+            </div>
+            <div class="seg-list" id="segList"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>录音要点信息</h3>
+            <span class="hint">按“价格 / 时间 / 需求 / 承诺 / 异议 / 下一步”分类提炼</span>
+            <div class="spacer"></div>
+            <button class="btn sm" id="btnExtract">重新提炼</button>
+          </div>
+          <div id="pointBox"><div class="empty">尚未提炼。载入逐字稿后点击右上角“重新提炼”，或在第 03 步开始核对时自动提炼。</div></div>
+        </div>
+      </section>
+
+      <!-- ===== 视图 2：手动要点 ===== -->
+      <section class="view" id="view-notes">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>我事后整理的要点</h3>
+            <span class="hint">一行一条，写你记得的关键信息；越具体，比对越准</span>
+            <div class="spacer"></div>
+            <span class="kv" id="noteCount">0 条</span>
+          </div>
+          <p class="sub">建议每条写成一个“可判断”的信息点，例如“客户要求 10 月 20 日前到货 5 台样机”“客户提到预算 8 万含税”。写完点击“开始核对”，工具会逐条判断录音里是否提到、提到多少、你还漏了哪些细节。</p>
+          <div class="field">
+            <textarea id="manualNotes" rows="12" placeholder="示例：
+客户是西安某环保工程公司，负责设备采购的刘经理
+要求 10 月 20 日前到货 5 台样机
+总预算 8 万，要求含税专票
+客户担心现场没电，问能不能用太阳能供电
+下周一下午三点再电话确认合同条款"></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="btnCompare">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5H5v14h4"/><path d="M15 5h4v14h-4"/><path d="M9 12h6"/></svg>
+              开始核对
+            </button>
+            <button class="btn" id="btnLoadDemo">填入示例</button>
+            <button class="btn" id="btnClearNotes">清空要点</button>
+            <button class="btn ghost" id="btnExportNotes">导出要点 txt</button>
+            <div class="spacer" style="flex:1"></div>
+            <span class="mini" id="notesTip">按行拆分，忽略“1.”“-”等前缀</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>要点拆分预览</h3><span class="hint">核对将按下列条目逐条进行</span></div>
+          <div id="notesPreview"><div class="empty">还没有输入要点。</div></div>
+        </div>
+      </section>
+
+      <!-- ===== 视图 3：核对结果 ===== -->
+      <section class="view" id="view-compare">
+        <div class="panel" id="resultHead">
+          <div class="panel-head">
+            <h3>核对结果</h3>
+            <span class="hint" id="resultHint">尚未核对</span>
+            <div class="spacer"></div>
+            <span class="badge idle" id="engineBadge">本地规则</span>
+          </div>
+          <div class="metrics" id="metrics">
+            <div class="metric"><div class="lab">手动要点</div><div class="num" id="mTotal">0</div><div class="sub2">条</div></div>
+            <div class="metric"><div class="lab">录音已覆盖</div><div class="num accent" id="mCovered">0</div><div class="sub2" id="mCoveredSub">覆盖率 —</div></div>
+            <div class="metric"><div class="lab">记录不完整</div><div class="num" id="mPartial" style="color:var(--warn)">0</div><div class="sub2">提到但细节缺失</div></div>
+            <div class="metric"><div class="lab">录音未提及</div><div class="num bad" id="mMissing">0</div><div class="sub2">需回听确认或补记</div></div>
+          </div>
+          <div class="btn-row" style="margin-top:14px">
+            <button class="btn sm" id="btnRerun">重新核对</button>
+            <button class="btn sm" id="btnFilterAll">全部</button>
+            <button class="btn sm" id="btnFilterBad">只看有问题</button>
+            <div class="spacer" style="flex:1"></div>
+            <button class="btn sm" id="btnExportMd">导出核对报告</button>
+            <button class="btn sm" id="btnExportJson">导出 JSON</button>
+            <button class="btn sm" id="btnPrint">打印 / 存 PDF</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>逐条对照</h3><span class="hint">状态：已覆盖 / 记录不完整 / 录音未提及</span></div>
+          <div id="resultTableWrap"><div class="empty">还没有核对结果。到第 02 步填写要点后点击“开始核对”。</div></div>
+        </div>
+
+        <div class="panel" id="extraPanel" style="display:none">
+          <div class="panel-head"><h3>录音里提到、但你没记录的事项</h3><span class="hint">反向遗漏，逐条回听确认</span></div>
+          <div id="extraBox"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>录音要点清单</h3><span class="hint">提炼自逐字稿，可用来补记</span></div>
+          <div id="resultPoints"><div class="empty">核对后自动生成。</div></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ===== 设置抽屉 ===== -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3>服务配置</h3>
+    <span class="engine-tag" id="drawerTag">只存本机</span>
+    <div class="spacer" style="flex:1"></div>
+    <button class="btn ghost sm" id="btnCloseDrawer">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <div class="note-box">
+      两项配置都是<b>可选</b>：都不填，工具用本地规则引擎完成要点提炼与漏项比对，全程离线；填了才启用云端能力。
+      文件里已预置一套可用的默认配置（含一把公用 Key），打开即用；改成自己的接口或 Key 后只保存在本机浏览器，不再写回文件。
+    </div>
+
+    <div class="divider"></div>
+    <div class="panel-head" style="margin-bottom:10px"><h3>录音转写（OpenAI 兼容接口）</h3></div>
+    <div class="field">
+      <label>服务预设</label>
+      <select id="asrPreset">
+        <option value="openai">OpenAI Whisper（api.openai.com）</option>
+        <option value="siliconflow">硅基流动 SiliconFlow</option>
+        <option value="dashscope">阿里云百炼（业务空间专属域名）</option>
+        <option value="custom">自定义 / 公司内网代理</option>
+      </select>
+    </div>
+    <div class="field"><label>接口地址（Base URL，到 /v1 为止）</label>
+      <input class="input" id="asrBase" placeholder="https://api.openai.com/v1" autocomplete="off"></div>
+    <div class="field"><label>模型名</label>
+      <input class="input" id="asrModel" placeholder="qwen3-asr-flash" autocomplete="off"></div>
+    <div class="field"><label>API Key</label>
+      <input class="input" id="asrKey" type="password" placeholder="sk-…" autocomplete="off"></div>
+    <div class="field"><label>识别语言</label>
+      <select id="asrLang">
+        <option value="zh">中文（推荐）</option>
+        <option value="">自动检测</option>
+        <option value="en">英语</option>
+      </select>
+    </div>
+    <div class="btn-row"><button class="btn sm" id="btnAsrDefault">恢复该预设默认值</button></div>
+
+    <div class="divider"></div>
+    <div class="panel-head" style="margin-bottom:10px"><h3>要点比对增强（OpenAI 兼容对话接口）</h3></div>
+    <p class="sub">用于语义级判断：模型会逐条判定你的要点在录音中是否被提到、覆盖到什么程度、漏了哪些细节。不填则用本地关键词与实体规则。</p>
+    <div class="field">
+      <label>服务预设</label>
+      <select id="llmPreset">
+        <option value="openai">OpenAI</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="siliconflow">硅基流动 SiliconFlow</option>
+        <option value="dashscope">阿里云百炼（业务空间专属域名）</option>
+        <option value="custom">自定义 / 公司内网代理</option>
+      </select>
+    </div>
+    <div class="field"><label>接口地址（Base URL，到 /v1 为止）</label>
+      <input class="input" id="llmBase" placeholder="https://api.deepseek.com/v1" autocomplete="off"></div>
+    <div class="field"><label>模型名</label>
+      <input class="input" id="llmModel" placeholder="deepseek-chat" autocomplete="off"></div>
+    <div class="field"><label>API Key</label>
+      <input class="input" id="llmKey" type="password" placeholder="sk-…" autocomplete="off"></div>
+    <div class="btn-row"><button class="btn sm" id="btnLlmDefault">恢复该预设默认值</button></div>
+
+    <div class="divider"></div>
+    <div class="panel-head" style="margin-bottom:10px"><h3>配置随文件分发</h3></div>
+    <p class="sub">导出的配置文件只含接口地址与模型名、不含密钥，可直接发给同事，对方填入自己的 Key 后导入即可。</p>
+    <div class="btn-row">
+      <button class="btn sm" id="btnExportConfig">导出配置（不含密钥）</button>
+      <button class="btn sm" id="btnImportConfig">导入配置文件</button>
+      <input type="file" id="configInput" accept=".json" hidden>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn" id="btnClearConfig">清空密钥</button>
+    <button class="btn primary" id="btnSaveConfig">保存配置</button>
+  </div>
+</aside>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   0. 基础工具
+   ===================================================================== */
+const $  = (id) => document.getElementById(id);
+const S  = (v) => (v == null ? '' : String(v));
+const esc = (v) => S(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const clamp = (n,a,b) => Math.max(a, Math.min(b, n));
+
+function norm(t){
+  return S(t)
+    .replace(/\u3000/g,' ')
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248))
+    .replace(/[“”‘’]/g, '"')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+
+function fmtSize(b){
+  if (!b && b !== 0) return '—';
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+  return (b/1024/1024).toFixed(1) + ' MB';
+}
+function fmtTime(sec){
+  if (sec == null || isNaN(sec)) return '';
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+  const mm = String(m).padStart(2,'0'), ss = String(s).padStart(2,'0');
+  return h > 0 ? h + ':' + mm + ':' + ss : m + ':' + ss;
+}
+function fmtMin(sec){
+  if (!sec) return '';
+  const m = Math.floor(sec/60), s = Math.round(sec%60);
+  return m > 0 ? m + ' 分 ' + s + ' 秒' : s + ' 秒';
+}
+
+/* ---------------------------------------------------------------------
+   中文数字 → 阿拉伯数字
+   --------------------------------------------------------------------- */
+const CN_D = {'零':0,'〇':0,'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+const CN_U = {'十':10,'百':100,'千':1000,'万':10000,'亿':100000000};
+
+function cn2num(str){
+  if (!str) return null;
+  str = S(str);
+  if (/^[0-9]+(\.[0-9]+)?$/.test(str)) return Number(str);
+  let total = 0, section = 0, num = 0, seen = false;
+  for (const ch of str){
+    if (CN_D[ch] !== undefined){ num = CN_D[ch]; seen = true; }
+    else if (CN_U[ch]){
+      const u = CN_U[ch];
+      seen = true;
+      if (u === 10000 || u === 100000000){
+        section = (section + (num || 1)) * u;
+        total += section; section = 0; num = 0;
+      } else {
+        section += (num === 0 ? 1 : num) * u;
+        num = 0;
+      }
+    } else return null;
+  }
+  if (!seen) return null;
+  return total + section + num;
+}
+
+/* ---------------------------------------------------------------------
+   停用词与切词
+   --------------------------------------------------------------------- */
+const STOP_CH = new Set('的了是在和与就都也还又很不太没这那个些吗呢吧啊呀哦嗯我你他她它们能会要给让把被从对去来说做想嘛哈呗咯'.split(''));
+const STOP_GRAMS = new Set(['我们','你们','他们','这个','那个','什么','怎么','这样','那样','然后','因为','所以','但是','如果','可以','应该','需要','一个','一下','就是','不是','没有','还是','只是','已经','可能','时候','现在','觉得','知道','感觉','方便','麻烦','谢谢','你好','的话','这边','那边','多少','其实','主要','比较','一下','之后','以前','目前','目前','相关','方面','基本','一般','一直','东西','事情','问题吗','是不','不是','就是']);
+
+/* 提取中文 2-gram 与英文/数字词，用于字面覆盖率 */
+function grams(text){
+  const t = norm(text).toLowerCase();
+  const out = new Set();
+  (t.match(/[\u4e00-\u9fa5]+/g) || []).forEach(run => {
+    if (run.length === 1){ if (!STOP_CH.has(run)) out.add(run); return; }
+    for (let i = 0; i < run.length - 1; i++){
+      const g = run.slice(i, i + 2);
+      if (STOP_GRAMS.has(g)) continue;
+      if (STOP_CH.has(g[0]) && STOP_CH.has(g[1])) continue;
+      out.add(g);
+    }
+  });
+  (t.match(/[a-z]{2,}|\d+(?:\.\d+)?/g) || []).forEach(w => out.add(w));
+  return out;
+}
+
+/* 字面覆盖率：a 的 gram 有多少出现在 b（0~1） */
+function gramCover(aGrams, bGrams){
+  if (!aGrams.size) return 0;
+  let hit = 0;
+  aGrams.forEach(g => { if (bGrams.has(g)) hit++; });
+  return hit / aGrams.size;
+}
+function jaccard(a, b){
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  a.forEach(g => { if (b.has(g)) inter++; });
+  return inter / (a.size + b.size - inter);
+}
+
+/* ---------------------------------------------------------------------
+   概念组：把同义表达归到一个"概念"，用于跨措辞匹配
+   --------------------------------------------------------------------- */
+const CONCEPTS = [
+  {id:'price',   label:'价格 / 报价', cat:'价格与商务', words:['价格','报价','价位','单价','总价','多少钱','费用','收费','采购价','造价','成本']},
+  {id:'budget',  label:'预算 / 额度', cat:'价格与商务', words:['预算','经费','资金','额度','费用范围']},
+  {id:'discount',label:'折扣 / 优惠', cat:'价格与商务', words:['折扣','优惠','让价','便宜','打折','让利','特价','降价']},
+  {id:'payment', label:'付款方式', cat:'价格与商务', words:['付款','打款','回款','定金','预付','首付','尾款','分期','付款方式','现结']},
+  {id:'payterm', label:'账期 / 结算周期', cat:'价格与商务', words:['账期','月结','结算周期','付款周期','押款','承兑','多久付款','什么时候付款','多久结算']},
+  {id:'invoice', label:'发票 / 税', cat:'价格与商务', words:['发票','开票','专票','普票','增值税','税点','税率','含税','不含税']},
+  {id:'contract',label:'合同 / 签约', cat:'合同与流程', words:['合同','协议','签约','签单','条款','盖章','签订','框架协议','订单']},
+  {id:'delivery',label:'交付 / 到货', cat:'交付与服务', words:['交付','发货','到货','送货','到场','物流','快递','运输','交期','工期','排期']},
+  {id:'install', label:'安装 / 上线', cat:'交付与服务', words:['安装','部署','上线','调试','施工','进场']},
+  {id:'after',   label:'售后 / 质保', cat:'交付与服务', words:['售后','质保','保修','维保','维修','返修','服务期','技术支持','运维']},
+  {id:'train',   label:'培训 / 指导', cat:'交付与服务', words:['培训','指导','教学','交底']},
+  {id:'quality', label:'质量 / 验收', cat:'交付与服务', words:['质量','验收','合格','检测','测试','认证','检验','返工','抽检']},
+  {id:'stocks',  label:'库存 / 供货', cat:'交付与服务', words:['库存','现货','备货','缺货','供货','产能','排产','断货']},
+  {id:'needwant',label:'需求 / 诉求', cat:'需求与痛点', words:['需求','要求','需要','诉求','希望','想要']},
+  {id:'scene',   label:'场景 / 现场', cat:'需求与痛点', words:['场景','现场','工况','环境','用途','使用条件']},
+  {id:'spec',    label:'规格 / 参数', cat:'需求与痛点', words:['参数','指标','规格','型号','功能','防护等级','防爆','精度','量程','接口']},
+  {id:'pain',    label:'困扰 / 顾虑', cat:'需求与痛点', words:['担心','顾虑','痛点','麻烦','困难','风险','不稳定','不好用','怕','万一','故障','死机','掉线','信号','没电','断电','缺电','不方便','接不了','带不动']},
+  {id:'power',   label:'供电 / 取电', cat:'需求与痛点', words:['供电','电源','太阳能','电池','电压','功耗','取电','接线','市电']},
+  {id:'compete', label:'竞品 / 比价', cat:'竞争与异议', words:['竞品','别家','同行','其他家','竞争对手','另一家','比价']},
+  {id:'compare', label:'对比 / 比较', cat:'竞争与异议', words:['对比','比较','比对']},
+  {id:'object',  label:'异议 / 拒绝', cat:'竞争与异议', words:['太贵','偏高','不同意','不行','不接受','再看看','不考虑','用不上','没必要','犹豫']},
+  {id:'case',    label:'案例 / 资质', cat:'竞争与异议', words:['案例','业绩','成功案例','样板','参观','考察','资质','证书','做过']},
+  {id:'decide',  label:'决策 / 审批', cat:'决策与关系', words:['决策','审批','拍板','领导','老板','董事长','汇报','申请','立项','招标','投标']},
+  {id:'relation',label:'联系人 / 角色', cat:'决策与关系', words:['负责人','联系人','对接','接口人','采购','主管','主任','工程师','项目经理']},
+  {id:'person',  label:'称谓 / 人物', cat:'决策与关系', words:['经理','总监','总','老板','主任','科长','局长','姐','哥']},
+  {id:'next',    label:'下一步 / 承诺', cat:'下一步动作', words:['下一步','回头','稍后','尽快','马上','安排','确认','跟进','回复','再联系','发给你','发您','寄','样机','样品','试用','上门','拜访','约','开会','保证','一定','负责','落实','承诺','答应','再通','通个电话','定下来','再聊','再谈','再沟通','碰个面']},
+  {id:'time',    label:'时间节点', cat:'时间节点', words:['本周','下周','月底','月初','季度','年前','年后','截止','之前','以后','当天','隔天','十一月中旬','下半年']},
+];
+
+/* ---------------------------------------------------------------------
+   实体抽取（金额 / 数量 / 日期 / 时间 / 人物 / 编号）
+   --------------------------------------------------------------------- */
+const RE_AMOUNT = /(?:[¥￥]\s*)?([0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百]+)\s*(万元|万块|万|元|块钱|块|千元|千)/g;
+const RE_QTY    = /([0-9]+|[零〇一二两三四五六七八九十百]+)\s*(台套|台|套|件|个|批|人|天|个月|年|小时|分钟|次|份|张|根|只|辆|箱|米)/g;
+const RE_MD     = /([0-9]{1,2}|[一二三四五六七八九十]{1,3})\s*月\s*([0-9]{1,2}|[一二三四五六七八九十]{1,3})\s*[日号]?/g;
+const RE_SLASH  = /\b([0-9]{1,2})\s*[\/.]\s*([0-9]{1,2})\b/g;
+const RE_WD     = /(下下?周|下个?周|本周|这周|上个?周)?\s*(周|星期|礼拜)\s*([一二三四五六日天])/g;
+const RE_REL    = /(大后天|后天|明天|今天|昨天|前天|次日|隔天)/g;
+const RE_CLOCK  = /(上午|下午|晚上|中午|早上|凌晨)?\s*([0-9]{1,2}|[一二三四五六七八九十]{1,2})\s*[点:：时]\s*([0-9]{1,2}|[一二三四五六七八九十]{1,2})?\s*分?/g;
+const RE_CODE   = /((?:合同|订单|项目|工单|单|编号|型号)[号]?\s*[:：]?\s*[A-Za-z0-9\-]{3,})/g;
+
+const SURNAME = new Set(('赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮齐康伍余元卜顾孟平黄和穆萧尹姚邵湛汪祁毛禹狄米贝明臧计伏成戴谈宋茅庞熊纪舒屈项祝董梁杜阮蓝闵席季麻强贾路娄危江童颜郭梅盛林刁钟徐邱骆高夏蔡田樊胡凌霍虞万支柯鲁管卢莫房裘解应宗丁宣邓郁单杭洪包诸左石崔吉龚程邢裴陆荣翁荀羊惠甄曲封储靳松井段富乌巴牧山谷车侯全班仰秋仲伊宫宁仇栾甘厉祖武符刘景詹束龙叶幸司韶黎蓟薄印宿白怀蒲邰从鄂索咸赖卓蔺屠蒙池乔胥苍双闻莘党翟谭贡劳姬申扶堵冉宰郦雍桑桂濮牛寿通边扈燕冀浦尚农温别庄晏柴瞿阎充慕连茹艾鱼容向古易慎戈廖庾终居衡步都耿满弘匡国文寇广').split(''));
+const RE_TITLE = /(经理|总监|总|哥|姐|工|老板|老师|主任|部长|局长|科长)/g;
+
+function amountValue(numStr, unit){
+  const n = cn2num(numStr);
+  if (n == null) return null;
+  const mul = unit === '万元' || unit === '万块' || unit === '万' ? 10000
+            : unit === '千元' || unit === '千' ? 1000 : 1;
+  return n * mul;
+}
+function clockNum(s){ const v = cn2num(s); return v == null ? null : v; }
+
+/* 返回实体列表，每个带 type / value（用于等价比较）/ label（用于展示） */
+function extractEntities(text){
+  const t = norm(text);
+  const out = [];
+  const push = (type, value, label) => {
+    if (value == null || value === '') return;
+    for (const o of out) if (o.type === type && o.value === value) return;
+    out.push({type, value, label});
+  };
+
+  let m;
+  RE_AMOUNT.lastIndex = 0;
+  while ((m = RE_AMOUNT.exec(t))){
+    const v = amountValue(m[1], m[2]);
+    if (v != null) push('amount', String(v), '金额 ' + m[0].replace(/\s/g,''));
+  }
+  RE_QTY.lastIndex = 0;
+  while ((m = RE_QTY.exec(t))){
+    const n = cn2num(m[1]);
+    if (n != null) push('qty', n + '|' + m[2], '数量 ' + n + m[2]);
+  }
+  RE_MD.lastIndex = 0;
+  while ((m = RE_MD.exec(t))){
+    const mo = cn2num(m[1]), d = cn2num(m[2]);
+    if (mo != null && d != null && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)
+      push('date_md', mo + '-' + d, '日期 ' + mo + '月' + d + '日');
+  }
+  RE_SLASH.lastIndex = 0;
+  while ((m = RE_SLASH.exec(t))){
+    const mo = Number(m[1]), d = Number(m[2]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) push('date_md', mo + '-' + d, '日期 ' + mo + '月' + d + '日');
+  }
+  RE_WD.lastIndex = 0;
+  while ((m = RE_WD.exec(t))){
+    const pre = m[1] ? m[1].replace(/个?/g,'') : '';
+    push('date_wd', pre + '|' + m[3], '星期 ' + (pre || '本') + m[3]);
+  }
+  RE_REL.lastIndex = 0;
+  while ((m = RE_REL.exec(t))) push('date_rel', m[1], '时点 ' + m[1]);
+  RE_CLOCK.lastIndex = 0;
+  while ((m = RE_CLOCK.exec(t))){
+    const h = clockNum(m[2]);
+    if (h == null || h > 24) continue;
+    const mi = m[3] ? clockNum(m[3]) : 0;
+    if (mi == null || mi > 59) continue;
+    let hh = h;
+    if ((m[1] === '下午' || m[1] === '晚上') && hh < 12) hh += 12;
+    push('time', hh + ':' + String(mi).padStart(2,'0'), '时间 ' + (m[1]||'') + hh + '时' + (mi ? mi + '分' : ''));
+  }
+  RE_CODE.lastIndex = 0;
+  while ((m = RE_CODE.exec(t))) push('code', norm(m[1]).replace(/\s/g,''), '编号 ' + m[1]);
+  // 称谓前带姓氏的人物（中文无词边界，先定位称谓，再向左取 1–2 字核对姓氏）
+  RE_TITLE.lastIndex = 0;
+  let tm;
+  while ((tm = RE_TITLE.exec(t))){
+    for (let len = 1; len <= 2; len++){
+      const start = tm.index - len;
+      if (start < 0) continue;
+      const cand = t.slice(start, tm.index);
+      if (!/^[\u4e00-\u9fa5]+$/.test(cand)) break;
+      if (SURNAME.has(cand[0])){
+        push('person', cand + tm[1], '人物 ' + cand + tm[1]);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/* 两个实体是否等价 */
+function entityEq(a, b){
+  if (a.type !== b.type) return false;
+  if (a.type === 'amount'){
+    const x = Number(a.value), y = Number(b.value);
+    return Math.abs(x - y) <= Math.max(0.5, y * 0.03);
+  }
+  if (a.type === 'date_wd'){
+    const aw = S(a.value).split('|')[1], bw = S(b.value).split('|')[1];
+    return aw === bw;                     // "下周三" 与 "周三" 视为同一提及
+  }
+  if (a.type === 'person'){
+    return S(a.value).includes(S(b.value)) || S(b.value).includes(S(a.value));
+  }
+  return a.value === b.value;
+}
+function hasEntity(ents, target){
+  return ents.some(e => entityEq(e, target));
+}
+
+/* 实体是否在文本中被提及：人物额外允许"姓氏 + 名字"形式的同指（如要点写“刘经理”，录音说“刘志强”） */
+function entityMentioned(ents, text, e){
+  if (hasEntity(ents, e)) return true;
+  if (e.type === 'person'){
+    const sur = S(e.value).slice(0, 1);
+    if (!sur) return false;
+    try {
+      return new RegExp(sur + '[\\u4e00-\\u9fa5]{1,2}').test(S(text));
+    } catch (err) { return false; }
+  }
+  return false;
+}
+</script>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   1. 本地引擎：从逐字稿抽要点 / 逐条比对漏项
+   ===================================================================== */
+
+const LEAD_FILLERS = /^(嗯|啊|呃|哦|噢|唉|然后|就是说|那个|这个|好的|行|对|了|那)[，,。.、\s]*/;
+
+function cleanLine(t){
+  let s = S(t).trim();
+  for (let i = 0; i < 3; i++) s = s.replace(LEAD_FILLERS, '').trim();
+  return s;
+}
+
+/* segments -> 句子数组（带时间戳、grams、ents） */
+function sentencesFrom(segs){
+  const out = [];
+  (segs || []).forEach(seg => {
+    const raw = S(seg.text);
+    if (!raw) return;
+    const parts = raw.split(/(?<=[。！？；!?;])|\n+/);
+    parts.forEach(p => {
+      const tx = cleanLine(p);
+      if (tx.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g,'').length < 3) return;
+      out.push({start: seg.start == null ? null : seg.start, text: tx, grams: grams(tx), ents: extractEntities(tx)});
+    });
+  });
+  return out;
+}
+
+function conceptHitIn(text){
+  return CONCEPTS.filter(c => c.words.some(w => S(text).includes(w)));
+}
+
+function scoreSentence(s){
+  const cs = conceptHitIn(s.text);
+  s.concepts = cs;
+  let sc = 0;
+  sc += s.ents.length * 2.2;
+  sc += cs.length * 1.5;
+  sc += Math.min((s.text.match(/[0-9]/g) || []).length * 0.5, 2);
+  if (/下周|明天|后天|回头|安排|确认|尽快|跟进|发你|发给|发您|寄|样机|样品|试用|约|拜访|开会|再联系|回复/.test(s.text)) sc += 1.7;
+  if (/吗|呢|多少|能不能|可不可以|是不是|怎么|多久|什么时候|有没有/.test(s.text)) sc += 1.3;
+  if (/太贵|偏高|不同意|不行|不接受|再看看|不考虑|用不上|没必要/.test(s.text)) sc += 1.4;
+  const len = s.text.length;
+  if (len < 10) sc -= 1.3;
+  if (len > 100) sc -= 0.7;
+  if (len > 180) sc -= 1.3;
+  return sc;
+}
+
+const CAT_ORDER = ['需求与痛点','价格与商务','交付与服务','时间节点','合同与流程','决策与关系','下一步动作','竞争与异议','其他信息'];
+
+function classifySentence(s){
+  if (/下周|明天|后天|回头|稍后|尽快|安排|确认|跟进|发你|发给|发您|寄|样机|样品|试用|约|拜访|开会|再联系|回复|保证|一定|负责|落实|承诺|答应/.test(s.text))
+    return '下一步动作';
+  const cs = s.concepts && s.concepts.length ? s.concepts : conceptHitIn(s.text);
+  if (!cs.length) return '其他信息';
+  const cnt = {};
+  cs.forEach(c => { cnt[c.cat] = (cnt[c.cat] || 0) + 1; });
+  let best = '其他信息', n = -1;
+  Object.keys(cnt).forEach(k => { if (cnt[k] > n){ n = cnt[k]; best = k; } });
+  return best;
+}
+
+/* 从句子中提炼要点（本地规则） */
+function localExtractPoints(segs, limit){
+  limit = limit || 22;
+  const sents = sentencesFrom(segs).map(s => { s.score = scoreSentence(s); return s; })
+    .filter(s => s.score > 1.4);
+  sents.sort((a, b) => b.score - a.score);
+
+  const picked = [];
+  for (const s of sents){
+    if (picked.length >= limit) break;
+    // 同类内去重
+    const dup = picked.some(p => (p.cat === s.cat || p.cat === '其他信息' || s.cat === '其他信息')
+      && jaccard(p.grams, s.grams) > 0.5);
+    if (dup) continue;
+    // 每类上限 4 条，保证类别均衡
+    const sameCat = picked.filter(p => p.cat === s.cat).length;
+    if (sameCat >= 4 && picked.length > 10) continue;
+    picked.push({
+      cat: s.cat || classifySentence(s),
+      text: s.text.length > 110 ? s.text.slice(0, 108) + '…' : s.text,
+      raw: s.text,
+      start: s.start,
+      score: Math.round(s.score * 10) / 10,
+      grams: s.grams,
+      ents: s.ents,
+      concepts: (s.concepts || []).map(c => c.id),
+    });
+  }
+  picked.forEach(p => { p.cat = p.cat || classifySentence(p); });
+  // 分类排序
+  picked.sort((a, b) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(b.cat));
+  return picked;
+}
+
+/* ---------------------------------------------------------------------
+   逐条比对：一条手动要点 vs 转写全文
+   --------------------------------------------------------------------- */
+function corpusOf(segs){
+  const sents = sentencesFrom(segs);
+  const fullText = sents.map(s => s.text).join('');
+  return {
+    sents,
+    fullText,
+    fullGrams: grams(fullText),
+    fullEnts: extractEntities(fullText),
+    fullConceptIds: new Set(conceptHitIn(fullText).map(c => c.id)),
+  };
+}
+
+/* 一条要点的构成：概念 + 实体 + 关键短语 */
+function buildAtoms(note){
+  const t = norm(note);
+  const atoms = {concepts: [], ents: [], grams: grams(t)};
+  CONCEPTS.forEach(c => {
+    if (c.words.some(w => t.includes(w))) atoms.concepts.push(c);
+  });
+  atoms.ents = extractEntities(t);
+  return atoms;
+}
+
+/* 概念命中：除字面命中外，若提到了同一人物，"称谓/角色"类概念一并视为命中 */
+function conceptHitsIn(atoms, text, ents){
+  const personHit = atoms.ents.some(e => e.type === 'person' && entityMentioned(ents, text, e));
+  return atoms.concepts.filter(c =>
+    c.words.some(w => text.includes(w)) ||
+    ((c.id === 'person' || c.id === 'relation') && personHit)
+  );
+}
+
+/* 句级得分：这条要点在该句被覆盖了多少 */
+function scoreAgainstSentence(atoms, s){
+  const cTotal = atoms.concepts.length;
+  const eTotal = atoms.ents.length;
+  const cHit = conceptHitsIn(atoms, s.text, s.ents).length;
+  const eHit = atoms.ents.filter(e => entityMentioned(s.ents, s.text, e)).length;
+  const g = gramCover(atoms.grams, s.grams);
+  let wsum = 0, tot = 0;
+  if (cTotal){ wsum += cHit / cTotal * 0.45; tot += 0.45; }
+  if (eTotal){ wsum += eHit / eTotal * 0.30; tot += 0.30; }
+  wsum += g * 0.25; tot += 0.25;
+  const weighted = wsum / (tot || 1);
+  // 字面高度重合的兜底：专有名词、公司名、人名类要点主要靠字面判断
+  return {
+    score: clamp(Math.max(weighted, g * 0.78), 0, 1),
+    cHit, cTotal, eHit, eTotal, gram: g,
+  };
+}
+
+/* 未命中的数值类实体，提示录音里实际说的是什么 */
+function nearEntityHint(e, ents){
+  if (e.type !== 'amount') return '';
+  const same = ents.filter(x => x.type === e.type);
+  if (!same.length) return '';
+  let best = null, diff = Infinity;
+  same.forEach(x => {
+    const d = e.type === 'amount' ? Math.abs(Number(x.value) - Number(e.value)) : 0;
+    if (best === null || d < diff){ best = x; diff = d; }
+  });
+  if (!best) return '';
+  const raw = S(best.label).replace(/^(金额|数量|日期|星期|时点|时间|编号|人物)\s*/, '');
+  if (!raw || raw === e.label) return '';
+  return '（录音说 ' + raw + '）';
+}
+
+/* 主判定：返回状态、覆盖率、证据、漏掉的细节 */
+function judgeNote(note, corpus){
+  const atoms = buildAtoms(note);
+  const full = scoreAgainstSentence(atoms, {text: corpus.fullText, grams: corpus.fullGrams, ents: corpus.fullEnts});
+  // 覆盖率：以全文命中为主，句级最佳作为补充（防止要点跨多句表达）
+  let best = null, bestScore = 0;
+  corpus.sents.forEach((s, i) => {
+    const r = scoreAgainstSentence(atoms, s);
+    if (r.score > bestScore){ bestScore = r.score; best = i; }
+  });
+
+  let coverage = full.score;
+  if (bestScore > coverage && bestScore >= 0.3){
+    coverage = Math.min(1, coverage * 0.55 + bestScore * 0.65);
+  }
+
+  const gapConcepts = [], gapEnts = [];
+  const fullConceptHits = conceptHitsIn(atoms, corpus.fullText, corpus.fullEnts);
+  atoms.concepts.forEach(c => { if (fullConceptHits.indexOf(c) < 0) gapConcepts.push(c.label); });
+  atoms.ents.forEach(e => {
+    if (!entityMentioned(corpus.fullEnts, corpus.fullText, e)) gapEnts.push(e.label + nearEntityHint(e, corpus.fullEnts));
+  });
+
+  let status = 'missing';
+  if (coverage >= 0.72 && gapEnts.length <= 1) status = 'covered';
+  else if (coverage >= 0.34) status = 'partial';
+
+  // 判定为已覆盖时，只保留实体级差异（金额/日期/数量对不上），概念级同义表达的差异不再提示
+  const missing = status === 'covered' ? gapEnts : gapConcepts.concat(gapEnts);
+
+  let evidence = null, evStart = null;
+  if (best != null && bestScore >= 0.28){
+    const st = corpus.sents[best].text;
+    evidence = st.length > 200 ? st.slice(0, 198) + '…' : st;
+    evStart = corpus.sents[best].start;
+  }
+
+  return {
+    coverage: Math.round(coverage * 100) / 100,
+    status,
+    evidence,
+    evidenceStart: evStart,
+    missing,
+    matched: atoms.concepts.map(c => c.label),
+  };
+}
+
+/* 反向遗漏：录音要点里没被任何手动要点覆盖的事项 */
+function findExtraPoint(points, notes){
+  if (!notes.length){
+    return {list: points.slice(0, 8).map(p => ({text: p.raw, start: p.start, cat: p.cat, score: p.score})), dropped: []};
+  }
+  const np = notes.map(n => {
+    const t = norm(n);
+    return {
+      grams: grams(t),
+      concepts: new Set(CONCEPTS.filter(c => c.words.some(w => t.includes(w))).map(c => c.id)),
+      ents: extractEntities(t),
+    };
+  });
+  const out = [];
+  points.forEach(p => {
+    // 纯寒暄、无信息量的句子不参与
+    if (p.cat === '其他信息' && p.score < 3) return;
+    if (!(p.concepts && p.concepts.length) && !(p.ents && p.ents.length)) return;
+    const pc = new Set(p.concepts || []);
+    let best = 0;
+    np.forEach(n => {
+      // 用"要点反向覆盖录音句"：某条要点几乎完整落在这句里，说明这句已被记录
+      const g = gramCover(n.grams, p.grams);
+      const cRatio = n.concepts.size ? Array.from(n.concepts).filter(id => pc.has(id)).length / n.concepts.size : 0;
+      const eRatio = n.ents.length ? n.ents.filter(e => entityMentioned(p.ents || [], p.raw, e)).length / n.ents.length : 0;
+      const sc = g * 0.45 + cRatio * 0.35 + eRatio * 0.20;
+      if (sc > best) best = sc;
+    });
+    if (best < 0.4) out.push({text: p.raw, start: p.start, cat: p.cat, score: p.score, overlap: Math.round(best * 100) / 100});
+  });
+  return {list: out.sort((a, b) => b.score - a.score).slice(0, 10), dropped: []};
+}
+
+/* 组装一次完整核对（纯本地） */
+function runLocalCompare(notes, segs){
+  const corpus = corpusOf(segs);
+  const items = notes.map((n, i) => {
+    const j = judgeNote(n, corpus);
+    return {idx: i + 1, note: n, ...j};
+  });
+  const points = localExtractPoints(segs);
+  const extra = findExtraPoint(points, notes).list;
+  const covered = items.filter(i => i.status === 'covered').length;
+  const partial = items.filter(i => i.status === 'partial').length;
+  const missing = items.filter(i => i.status === 'missing').length;
+  return {
+    engine: 'local',
+    items, points, extra,
+    metrics: {total: items.length, covered, partial, missing, points: points.length},
+    at: Date.now(),
+  };
+}
+</script>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   2. 配置与预设
+   ===================================================================== */
+const CFG_KEY = 'callReview.cfg.v2';
+
+// 阿里云百炼业务空间专属域名（兼容 OpenAI 风格），客户可在设置里改成自己的
+const MAAS_BASE = 'https://llm-b0a19mcsmkyk34ql.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
+const MAAS_KEY = 'sk-ws-H.YYMHXPI.HAUi.MEUCIHKt8e0Kcb6ElJqTVUPeGeS4bhQjDF5E92VhVRMVs3ihAiEA_nAAQQRzp2vak26casyY567SE1syPfAmX9cvyRVoqlk';
+
+const PRESETS = {
+  asr: {
+    dashscope:   {base: MAAS_BASE, model: 'qwen3-asr-flash', style: 'chat'},
+    openai:      {base: 'https://api.openai.com/v1',  model: 'whisper-1', style: 'multipart'},
+    siliconflow: {base: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/SenseVoiceSmall', style: 'multipart'},
+    custom:      {base: '', model: '', style: 'multipart'},
+  },
+  llm: {
+    dashscope:   {base: MAAS_BASE, model: 'qwen-plus'},
+    openai:      {base: 'https://api.openai.com/v1',  model: 'gpt-4o-mini'},
+    deepseek:    {base: 'https://api.deepseek.com/v1', model: 'deepseek-chat'},
+    siliconflow: {base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-72B-Instruct'},
+    custom:      {base: '', model: ''},
+  },
+};
+
+// 分发包的默认配置：同事打开即用，Key 可自行替换
+const DEFAULT_CFG = {
+  asr: {preset: 'dashscope', base: MAAS_BASE, model: 'qwen3-asr-flash', key: MAAS_KEY, lang: 'zh', style: 'chat'},
+  llm: {preset: 'dashscope', base: MAAS_BASE, model: 'qwen-plus', key: MAAS_KEY},
+};
+
+const state = {
+  audio: null,        // {file,name,size,dur,url,pcm,sr,buffer}
+  segs: [],           // [{start,end,text}]
+  transcript: '',
+  notes: [],
+  points: [],
+  result: null,
+  filter: 'all',
+  busy: false,
+  cfg: JSON.parse(JSON.stringify(DEFAULT_CFG)),
+};
+
+function loadCfg(){
+  try {
+    const raw = localStorage.getItem(CFG_KEY);
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    state.cfg.asr = Object.assign(state.cfg.asr, o.asr || {});
+    state.cfg.llm = Object.assign(state.cfg.llm, o.llm || {});
+  } catch (e) { /* 忽略损坏的本地配置 */ }
+}
+function saveCfg(){
+  localStorage.setItem(CFG_KEY, JSON.stringify(state.cfg));
+}
+function asrReady(){ return !!(state.cfg.asr.base && state.cfg.asr.key && state.cfg.asr.model); }
+function llmReady(){ return !!(state.cfg.llm.base && state.cfg.llm.key && state.cfg.llm.model); }
+
+/* =====================================================================
+   3. 音频：解码 / 重采样 / 切片 / WAV 编码
+   ===================================================================== */
+const SR = 16000;
+const CHUNK_SEC = 300;      // 每片 5 分钟
+const CHUNK_OVERLAP = 0.3;  // 片间重叠，避免切断词
+
+async function decodeFile(file){
+  const arr = await file.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) throw new Error('当前浏览器不支持 Web Audio，无法解码音频。');
+  const ctx = new AC();
+  try {
+    const buf = await ctx.decodeAudioData(arr);
+    return buf;
+  } finally {
+    try { await ctx.close(); } catch (e) {}
+  }
+}
+
+/* 重采样为 16k 单声道 PCM */
+async function toMono16k(buffer){
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC) throw new Error('当前浏览器不支持离线音频处理。');
+  const frames = Math.max(1, Math.ceil(buffer.duration * SR));
+  const off = new OAC(1, frames, SR);
+  const src = off.createBufferSource();
+  src.buffer = buffer;
+  src.connect(off.destination);
+  src.start(0);
+  const rendered = await off.startRendering();
+  return rendered.getChannelData(0);
+}
+
+function encodeWav(float32, sampleRate){
+  const len = float32.length;
+  const ab = new ArrayBuffer(44 + len * 2);
+  const v = new DataView(ab);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF');
+  v.setUint32(4, 36 + len * 2, true);
+  wstr(8, 'WAVE');
+  wstr(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);          // PCM
+  v.setUint16(22, 1, true);          // mono
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  wstr(36, 'data');
+  v.setUint32(40, len * 2, true);
+  let off = 44;
+  for (let i = 0; i < len; i++){
+    const s = clamp(float32[i], -1, 1);
+    v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    off += 2;
+  }
+  return new Blob([ab], {type: 'audio/wav'});
+}
+
+function buildChunks(pcm){
+  const out = [];
+  // chat 系语音模型要把音频转 base64 塞进 JSON，单片控制在 2 分钟内，避免请求体过大
+  const sec = (state.cfg.asr.style === 'chat') ? 120 : CHUNK_SEC;
+  const step = sec * SR;
+  const pad = Math.floor(CHUNK_OVERLAP * SR);
+  for (let start = 0; start < pcm.length; start += step){
+    const end = Math.min(pcm.length, start + step + pad);
+    out.push({start, end, startSec: start / SR, endSec: end / SR});
+  }
+  return out;
+}
+
+/* =====================================================================
+   4. 云端转写（OpenAI 兼容 /audio/transcriptions）
+   ===================================================================== */
+function apiJoin(base, path){
+  let b = S(base).trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(b)) b = 'https://' + b;
+  if (/\/(v1|v2|api\/v1)$/i.test(b) === false && !/compatible-mode\/v1$/i.test(b)) {
+    // 用户只填了主机名时补 /v1
+    if (!/\/[a-z0-9\-]+\/v\d+$/i.test(b) && !/\/v\d+$/i.test(b)) b += '/v1';
+  }
+  return b + path;
+}
+
+async function fetchWithTimeout(url, opt, ms){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, Object.assign({}, opt, {signal: ctrl.signal}));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function blobToDataUri(blob){
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = () => reject(new Error('读取音频分片失败'));
+    fr.readAsDataURL(blob);
+  });
+}
+
+async function transcribeChunk(blob, idx, total, onProgress){
+  const {base, model, key, lang, style} = state.cfg.asr;
+  const viaChat = style === 'chat';
+  const url = apiJoin(base, viaChat ? '/chat/completions' : '/audio/transcriptions');
+  let headers, body;
+  if (viaChat){
+    // 百炼 qwen3-asr-flash：走 chat/completions + input_audio(data URI)，没有 /audio/transcriptions 端点
+    const uri = await blobToDataUri(blob);
+    headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key};
+    body = JSON.stringify({
+      model,
+      messages: [
+        {role: 'system', content: [{type: 'text', text: ''}]},
+        {role: 'user', content: [{type: 'input_audio', input_audio: {data: uri}}]},
+      ],
+      stream: false,
+      asr_options: {language: lang || 'zh', enable_itn: true},
+    });
+  } else {
+    const fd = new FormData();
+    fd.append('file', blob, 'chunk-' + String(idx + 1).padStart(2,'0') + '.wav');
+    fd.append('model', model);
+    if (lang) fd.append('language', lang);
+    fd.append('response_format', 'verbose_json');
+    fd.append('temperature', '0');
+    headers = {'Authorization': 'Bearer ' + key};
+    body = fd;
+  }
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++){
+    try {
+      const res = await fetchWithTimeout(url, {
+        method: 'POST',
+        headers,
+        body,
+      }, 240000);
+      if (!res.ok){
+        const body = await res.text().catch(() => '');
+        let msg = 'HTTP ' + res.status;
+        try {
+          const j = JSON.parse(body);
+          msg += '：' + (j.error && (j.error.message || j.error.code) || j.message || body.slice(0, 200));
+        } catch (e) { msg += '：' + body.slice(0, 200); }
+        if (res.status === 401 || res.status === 403) throw new Error('鉴权失败（' + msg + '），请检查 API Key 与接口地址是否匹配。');
+        if (res.status === 429) { lastErr = new Error('请求过于频繁或额度不足：' + msg); await new Promise(r => setTimeout(r, 2500)); continue; }
+        throw new Error(msg);
+      }
+      const txt = await res.text();
+      let json = null;
+      try { json = JSON.parse(txt); } catch (e) { return {text: txt.trim(), segments: []}; }
+      if (viaChat){
+        const msg = json && json.choices && json.choices[0] && json.choices[0].message;
+        const asrText = S(msg && msg.content).trim();
+        if (!asrText) throw new Error('第 ' + (idx+1) + '/' + total + ' 片未返回文本，可能是音频过短或格式不受支持。');
+        return {text: asrText, segments: []};
+      }
+      const segs = Array.isArray(json.segments) ? json.segments : [];
+      return {text: S(json.text || (json.data && json.data.text)).trim(), segments: segs};
+    } catch (e){
+      lastErr = e;
+      if (e.name === 'AbortError'){ lastErr = new Error('第 ' + (idx+1) + '/' + total + ' 片请求超时（240s）'); }
+      if (attempt === 0 && !/鉴权|HTTP 4\d\d/.test(e.message)) await new Promise(r => setTimeout(r, 1800));
+      else if (attempt === 0) throw e;
+    }
+  }
+  throw lastErr || new Error('转写失败');
+}
+
+async function runTranscribe(onProgress){
+  const a = state.audio;
+  if (!a) throw new Error('请先载入录音文件。');
+  if (!asrReady()) throw new Error('尚未配置云端转写服务，请在设置里填写接口地址、模型与 API Key；或改用“粘贴文字稿”。');
+
+  onProgress(0.02, '解码音频…');
+  let pcm = a.pcm;
+  if (!pcm){
+    if (a.size > 260 * 1024 * 1024) throw new Error('文件超过 260MB，浏览器内存可能不足，建议先压缩或用手机端导出较小的 m4a。');
+    const buf = await decodeFile(a.file);
+    a.dur = buf.duration;
+    onProgress(0.06, '重采样为 16k 单声道…');
+    pcm = await toMono16k(buf);
+    a.pcm = pcm;
+    a.buffer = null;
+  }
+
+  const chunks = buildChunks(pcm);
+  const allSegs = [];
+  let textParts = [];
+
+  for (let i = 0; i < chunks.length; i++){
+    const c = chunks[i];
+    const p = 0.08 + (i / chunks.length) * 0.88;
+    onProgress(p, '转写第 ' + (i + 1) + '/' + chunks.length + ' 片（' + fmtTime(c.startSec) + ' – ' + fmtTime(c.endSec) + '）…');
+    const slice = pcm.subarray(c.start, c.end);
+    const blob = encodeWav(slice, SR);
+    const r = await transcribeChunk(blob, i, chunks.length, onProgress);
+
+    if (r.segments && r.segments.length){
+      r.segments.forEach(s => {
+        const txt = S(s.text).trim();
+        if (!txt) return;
+        allSegs.push({
+          start: Math.round((c.startSec + (Number(s.start) || 0)) * 10) / 10,
+          end: Math.round((c.startSec + (Number(s.end) || 0)) * 10) / 10,
+          text: txt,
+        });
+      });
+    } else if (r.text){
+      allSegs.push({start: Math.round(c.startSec * 10) / 10, end: Math.round(c.endSec * 10) / 10, text: r.text});
+    }
+    if (r.text) textParts.push(r.text);
+  }
+
+  onProgress(1, '转写完成');
+  // 若服务未给分段，把整段文本按标点切成伪分段，便于定位与浏览
+  if (allSegs.length <= 1 && textParts.join('')){
+    const whole = textParts.join('\n');
+    return {segs: pseudoSegments(whole), text: whole};
+  }
+  return {segs: allSegs, text: allSegs.map(s => s.text).join('\n')};
+}
+
+/* 没有时间戳时：按句号切，时间置空 */
+function pseudoSegments(text){
+  const out = [];
+  const pushSeg = (str) => {
+    let rest = str;
+    while (rest.length > 120){
+      const win = rest.slice(0, 120);
+      const idx = Math.max(win.lastIndexOf('。'), win.lastIndexOf('？'), win.lastIndexOf('！'), win.lastIndexOf('；'));
+      const cut = idx > 40 ? idx + 1 : 120;
+      out.push({start: null, end: null, text: rest.slice(0, cut).trim()});
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) out.push({start: null, end: null, text: rest});
+  };
+  const lines = S(text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length > 1){
+    // 有换行：一行一段（对话稿、ASR 导出文本通常就是一句一行）
+    lines.forEach(pushSeg);
+  } else {
+    // 整段无换行：按句子合并成不超过 60 字的分段，便于定位
+    const parts = S(text).split(/(?<=[。！？；])/).map(s => s.trim()).filter(Boolean);
+    let buf = '';
+    parts.forEach(p => {
+      buf += p;
+      if (buf.length > 60){ out.push({start: null, end: null, text: buf}); buf = ''; }
+    });
+    if (buf) out.push({start: null, end: null, text: buf});
+  }
+  return out;
+}
+
+/* =====================================================================
+   5. 大模型增强
+   ===================================================================== */
+async function llmChat(messages, timeout){
+  const {base, model, key} = state.cfg.llm;
+  if (!llmReady()) throw new Error('未配置大模型接口');
+  const url = apiJoin(base, '/chat/completions');
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key},
+    body: JSON.stringify({model, messages, temperature: 0.1, stream: false}),
+  }, timeout || 180000);
+  if (!res.ok){
+    const body = await res.text().catch(() => '');
+    let msg = 'HTTP ' + res.status;
+    try {
+      const j = JSON.parse(body);
+      msg += '：' + (j.error && (j.error.message || j.error.code) || j.message || body.slice(0, 200));
+    } catch (e) { msg += '：' + body.slice(0, 200); }
+    throw new Error(msg);
+  }
+  const j = await res.json();
+  const content = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (!content) throw new Error('模型返回内容为空');
+  return S(content);
+}
+
+function parseJsonLoose(text){
+  let t = S(text).trim();
+  t = t.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(t); } catch (e) {}
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a){ try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} }
+  const a2 = t.indexOf('['), b2 = t.lastIndexOf(']');
+  if (a2 >= 0 && b2 > a2){ try { return JSON.parse(t.slice(a2, b2 + 1)); } catch (e) {} }
+  return null;
+}
+
+const STATUS_ZH = {covered: 'covered', partial: 'partial', missing: 'missing'};
+
+function normStatus(s){
+  const t = S(s).toLowerCase();
+  if (/cover|已|完整|提到/.test(t) && !/partial|部分/.test(t)) return 'covered';
+  if (/partial|部分|不全|不完整/.test(t)) return 'partial';
+  if (/missing|缺|未|没/.test(t)) return 'missing';
+  return STATUS_ZH[t] || 'missing';
+}
+
+async function llmJudgeBatch(batch, noteStart, fullText, onProgress){
+  const list = batch.map((n, i) => (noteStart + i + 1) + '. ' + n).join('\n');
+  const sys = '你是严谨的通话记录核对助手。你必须只依据给定逐字稿判断，不得推测、不得编造逐字稿中不存在的原话。只输出 JSON。';
+  const user =
+'【逐字稿】\n' + fullText + '\n\n【业务员事后凭记忆整理的手动要点】\n' + list + '\n\n' +
+'任务：逐条判断每条手动要点在逐字稿中的覆盖情况。\n' +
+'- covered：逐字稿明确提到该事项，且关键细节（金额、时间、数量、人名、承诺事项）与要点一致。\n' +
+'- partial：逐字稿提到该事项，但要点相对逐字稿缺少了具体细节。\n' +
+'- missing：逐字稿完全没有提到该事项。\n' +
+'要求：\n' +
+'1. evidence 必须直接摘录逐字稿原话（不超过 60 字），不得改写或编造；找不到就留空字符串。\n' +
+'2. missing 数组写明这条要点相对逐字稿少了哪些具体细节，最多 3 项，每项不超过 14 字，例如“未记具体金额”“未记截止日期”；covered 时为空数组。\n' +
+'3. coverage 为 0–100 的整数，表示要点信息在逐字稿中被覆盖的百分比。\n' +
+'4. 如果逐字稿提到了同一件事，但金额、日期、数量、人名、承诺与要点不一致（例如要点记“预算 8 万”、逐字稿说“预算 6 万”），必须判 partial，不能判 missing；missing 里写明“录音说 6 万”这样的具体差异。\n' +
+'5. extra 数组列出逐字稿中提到、但这批手动要点完全没有涉及的重要事项（最多 5 条），每条含 text 与 evidence。\n' +
+'输出严格 JSON，不要任何解释文字：\n' +
+'{"items":[{"index":1,"status":"covered|partial|missing","coverage":85,"evidence":"原话","missing":[]}],"extra":[{"text":"事项","evidence":"原话"}]}';
+
+  const raw = await llmChat([{role: 'system', content: sys}, {role: 'user', content: user}], 200000);
+  const j = parseJsonLoose(raw);
+  if (!j || !Array.isArray(j.items)) throw new Error('模型返回的不是预期的 JSON 结构');
+  return j;
+}
+
+async function llmExtractPoints(fullText){
+  const sys = '你是通话记录分析助手。只依据逐字稿提取事实，不得编造。只输出 JSON。';
+  const user =
+'【逐字稿】\n' + fullText + '\n\n' +
+'任务：提炼这次客户电话沟通的要点。\n' +
+'要求：\n' +
+'1. summary：3 句以内的通话概要，说明客户是谁、要什么、什么条件、下一步。\n' +
+'2. points：8–18 条要点，每条含 cat 与 text 与 evidence。cat 只能取以下之一：需求与痛点、价格与商务、交付与服务、时间节点、合同与流程、决策与关系、下一步动作、竞争与异议。\n' +
+'3. text 是一句可直接抄进工作记录的要点（不超过 40 字），evidence 是该要点对应的逐字稿原话（不超过 60 字）。\n' +
+'输出严格 JSON，不要解释：\n' +
+'{"summary":"…","points":[{"cat":"价格与商务","text":"…","evidence":"…"}]}';
+
+  const raw = await llmChat([{role: 'system', content: sys}, {role: 'user', content: user}], 200000);
+  const j = parseJsonLoose(raw);
+  if (!j) throw new Error('模型返回的不是预期的 JSON 结构');
+  const points = (Array.isArray(j.points) ? j.points : []).map(p => ({
+    cat: CAT_ORDER.includes(p.cat) ? p.cat : '其他信息',
+    text: S(p.text).slice(0, 120),
+    raw: S(p.evidence || p.text),
+    start: findStartByQuote(S(p.evidence)),
+    score: 0,
+    grams: grams(S(p.text)),
+    ents: [],
+    concepts: [],
+  }));
+  return {summary: S(j.summary), points};
+}
+
+/* 用原话在分段里定位时间戳 */
+function findStartByQuote(quote){
+  const q = norm(quote).slice(0, 24);
+  if (!q) return null;
+  for (const s of state.segs){
+    if (norm(s.text).includes(q)) return s.start == null ? null : s.start;
+  }
+  return null;
+}
+
+/* 全文过长时分段拼接，控制单次 prompt 体积 */
+function transcriptForPrompt(){
+  const full = state.segs.length
+    ? state.segs.map(s => (s.start != null ? '[' + fmtTime(s.start) + '] ' : '') + s.text).join('\n')
+    : state.transcript;
+  const MAX = 14000;
+  if (full.length <= MAX) return full;
+  return full.slice(0, MAX - 2000) + '\n……（中间省略）……\n' + full.slice(-1800);
+}
+
+async function runLlmCompare(notes, onProgress){
+  const fullText = transcriptForPrompt();
+  const items = [];
+  let extra = [];
+  const BATCH = 8;
+  const batches = [];
+  for (let i = 0; i < notes.length; i += BATCH) batches.push({from: i, list: notes.slice(i, i + BATCH)});
+
+  for (let b = 0; b < batches.length; b++){
+    onProgress((b) / batches.length * 0.9 + 0.05, '模型核对第 ' + (b + 1) + '/' + batches.length + ' 批要点…');
+    const r = await llmJudgeBatch(batches[b].list, batches[b].from, fullText);
+    r.items.forEach(it => {
+      const gi = (Number(it.index) || 1) - 1;
+      items.push({
+        idx: batches[b].from + gi + 1,
+        note: notes[batches[b].from + gi],
+        status: normStatus(it.status),
+        coverage: clamp(Number(it.coverage) || 0, 0, 100) / 100,
+        evidence: S(it.evidence),
+        evidenceStart: findStartByQuote(S(it.evidence)),
+        missing: (Array.isArray(it.missing) ? it.missing : []).map(S).slice(0, 3),
+        matched: [],
+      });
+    });
+    if (Array.isArray(r.extra)) extra = extra.concat(r.extra.map(e => ({text: S(e.text), evidence: S(e.evidence), start: findStartByQuote(S(e.evidence))})));
+  }
+
+  // 补齐模型漏回的条目
+  notes.forEach((n, i) => {
+    if (!items.some(it => it.idx === i + 1)){
+      const local = judgeNote(n, corpusOf(state.segs));
+      items.push({idx: i + 1, note: n, ...local});
+    }
+  });
+  // 与本地规则交叉校验：模型把"数值不一致"误判为未提及、或漏给证据时，按本地证据纠正
+  try {
+    const loc = runLocalCompare(notes, state.segs);
+    items.forEach(it => {
+      const l = loc.items.find(x => x.idx === it.idx);
+      if (!l) return;
+      if (!it.evidence && l.evidence){ it.evidence = l.evidence; it.evidenceStart = l.evidenceStart; }
+      const numHint = (l.missing || []).filter(x => x.indexOf('（录音说') >= 0);
+      if (it.status === 'missing' && l.coverage >= 0.30){
+        it.status = 'partial';
+        it.coverage = Math.max(it.coverage, l.coverage);
+        if (numHint.length){
+          it.missing = numHint.concat(it.missing.filter(m => m.indexOf('录音说') < 0)).slice(0, 3);
+        }
+      } else if (it.status === 'covered' && numHint.length){
+        it.status = 'partial';
+        it.missing = numHint.concat(it.missing).slice(0, 3);
+      }
+    });
+  } catch (e) {}
+  items.sort((a, b) => a.idx - b.idx);
+
+  // 反向遗漏去重：与某条手动要点高度重合的事项，不算漏记
+  try {
+    const nGrams = notes.map(n => grams(norm(n)));
+    extra = extra.filter(e => {
+      const eg = grams(norm(e.text));
+      let best = 0;
+      nGrams.forEach(g => { const c = gramCover(g, eg); if (c > best) best = c; });
+      return best < 0.5;
+    });
+  } catch (e) {}
+
+  let points = null;
+  try {
+    onProgress(0.95, '提炼录音要点…');
+    const ex = await llmExtractPoints(fullText);
+    points = ex.points;
+    state.llmSummary = ex.summary;
+  } catch (e) {
+    points = localExtractPoints(state.segs);
+  }
+
+  const covered = items.filter(i => i.status === 'covered').length;
+  const partial = items.filter(i => i.status === 'partial').length;
+  const missing = items.filter(i => i.status === 'missing').length;
+  return {
+    engine: 'llm',
+    items, points, extra: extra.slice(0, 10),
+    metrics: {total: items.length, covered, partial, missing, points: points.length},
+    at: Date.now(),
+  };
+}
+</script>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   6. 界面渲染
+   ===================================================================== */
+function toast(msg, kind){
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  if (kind === 'err') el.style.borderLeftColor = '#C9744A';
+  $('toastWrap').appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'opacity .3s';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 320);
+  }, kind === 'err' ? 7000 : 3400);
+}
+function showProg(on, p, msg){
+  $('progBox').classList.toggle('on', !!on);
+  if (p != null) $('progBar').style.width = Math.round(clamp(p,0,1) * 100) + '%';
+  if (msg) $('progMsg').textContent = msg;
+}
+function setBusy(on, btn, label){
+  state.busy = on;
+  if (!btn) return;
+  if (on){
+    btn.dataset.restore = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span>' + esc(label || '处理中…');
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.restore) btn.innerHTML = btn.dataset.restore;
+  }
+}
+
+const TITLES = {
+  audio: ['录音与转写', 'STEP 01 / 03'],
+  notes: ['我的手动要点', 'STEP 02 / 03'],
+  compare: ['核对结果', 'STEP 03 / 03'],
+};
+function setView(v){
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('on', el.id === 'view-' + v));
+  document.querySelectorAll('.step').forEach(el => el.classList.toggle('on', el.dataset.view === v));
+  const t = TITLES[v] || TITLES.audio;
+  $('topTitle').textContent = t[0];
+  $('topCrumb').textContent = t[1];
+  if (v === 'compare') renderResult();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function updateChrome(){
+  const a = state.audio;
+  $('sb-audio').textContent = a ? fmtTime(a.dur || 0) + ' · 已载入' : '未载入录音';
+  $('sb-notes').textContent = state.notes.length + ' 条';
+  $('sb-compare').textContent = state.result
+    ? (state.result.metrics.missing + state.result.metrics.partial) + ' 条待补'
+    : '待核对';
+  $('chipAsr').textContent = asrReady() ? '已配置' : '未配置';
+  $('chipLlm').textContent = llmReady() ? '大模型增强' : '本地规则';
+  $('railEngineText').textContent = '引擎：' + (llmReady() ? '本地规则 + 大模型' : '本地规则');
+  $('asrBadge').textContent = asrReady() ? '可转写' : '未配置';
+  $('asrBadge').className = 'badge ' + (asrReady() ? 'ok' : 'idle');
+  $('engineBadge').textContent = state.result
+    ? (state.result.engine === 'llm' ? '大模型增强' : '本地规则')
+    : (llmReady() ? '将用大模型' : '本地规则');
+}
+
+function drawWave(buf){
+  const cv = $('wave'), wrap = cv.parentElement;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(200, wrap.clientWidth), h = wrap.clientHeight || 64;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0F2B27'; ctx.fillRect(0, 0, w, h);
+  let data;
+  try { data = buf.getChannelData(0); } catch (e) { return; }
+  const per = data.length / w;
+  const samples = 48;
+  ctx.fillStyle = '#7FC5B3';
+  for (let x = 0; x < w; x++){
+    let mn = 1, mx = -1;
+    const base = Math.floor(x * per);
+    const stride = Math.max(1, Math.floor(per / samples));
+    for (let i = 0; i < samples; i++){
+      const v = data[base + i * stride];
+      if (v === undefined) break;
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+    }
+    if (mx < mn) continue;
+    const top = (1 - mx) * h / 2, bot = (1 - mn) * h / 2;
+    ctx.fillRect(x, top, 1, Math.max(1, bot - top));
+  }
+  $('waveTip').textContent = fmtTime(buf.duration);
+}
+
+function renderSegs(){
+  const box = $('segList');
+  if (!state.segs.length){ $('segWrap').style.display = 'none'; box.innerHTML = ''; return; }
+  $('segWrap').style.display = '';
+  box.innerHTML = state.segs.map((s, i) =>
+    '<div class="seg" data-i="' + i + '">' +
+      '<span class="t" data-seek="' + (s.start == null ? '' : s.start) + '">' + (s.start == null ? '—' : fmtTime(s.start)) + '</span>' +
+      '<span class="x">' + esc(s.text) + '</span>' +
+    '</div>').join('');
+  $('transcriptStat').textContent = state.transcript.length + ' 字 · ' + state.segs.length + ' 段';
+}
+
+function seekTo(t){
+  const p = $('player');
+  if (!p || t == null || t === '') return;
+  try { p.currentTime = Math.max(0, Number(t) - 1); p.play().catch(() => {}); } catch (e) {}
+}
+
+function renderPoints(target, points, opts){
+  opts = opts || {};
+  if (!points || !points.length){
+    target.innerHTML = '<div class="empty">还没有录音要点。先在第一步载入并转写录音。</div>';
+    return;
+  }
+  let html = '';
+  if (opts.summary) html += '<div class="note-box" style="margin-bottom:14px"><b>通话概要：</b>' + esc(opts.summary) + '</div>';
+  CAT_ORDER.forEach(cat => {
+    const list = points.filter(p => p.cat === cat);
+    if (!list.length) return;
+    html += '<div class="point-cat"><div class="ct"><span class="bar"></span>' + esc(cat) +
+      ' <span class="mini" style="font-weight:400">' + list.length + '</span></div>';
+    list.forEach(p => {
+      const tm = p.start != null ? fmtTime(p.start) : '';
+      html += '<div class="point-item"><span class="d"></span><div class="tx">' +
+        '<div class="t">' + esc(p.text) + '</div>' +
+        (tm ? '<div class="m"><span data-seek="' + p.start + '" style="cursor:pointer">' + tm + '</span></div>' : '') +
+        '</div></div>';
+    });
+    html += '</div>';
+  });
+  const other = points.filter(p => !CAT_ORDER.includes(p.cat));
+  if (other.length){
+    html += '<div class="point-cat"><div class="ct"><span class="bar"></span>其他信息</div>';
+    other.forEach(p => {
+      html += '<div class="point-item"><span class="d"></span><div class="tx"><div class="t">' + esc(p.text) + '</div></div></div>';
+    });
+    html += '</div>';
+  }
+  target.innerHTML = html;
+}
+
+function parseNotes(text){
+  return S(text).split(/\r?\n/)
+    .map(l => l.replace(/^\s*(?:[-*•·—]+|\(?\d+[\.\)、）]|[一二三四五六七八九十]+[、.])\s*/, '').trim())
+    .filter(l => l.length >= 2);
+}
+
+function renderNotesPreview(){
+  const notes = parseNotes($('manualNotes').value);
+  state.notes = notes;
+  $('noteCount').textContent = notes.length + ' 条';
+  $('sb-notes').textContent = notes.length + ' 条';
+  const box = $('notesPreview');
+  if (!notes.length){
+    box.innerHTML = '<div class="empty">还没有输入要点。</div>';
+    return;
+  }
+  box.innerHTML = notes.map((n, i) =>
+    '<div class="seg" style="grid-template-columns:42px minmax(0,1fr)">' +
+      '<span class="t" style="cursor:default">' + String(i + 1).padStart(2, '0') + '</span>' +
+      '<span class="x">' + esc(n) + '</span></div>').join('');
+}
+
+function renderResult(){
+  const r = state.result;
+  const wrap = $('resultTableWrap');
+  if (!r){
+    wrap.innerHTML = '<div class="empty">还没有核对结果。到第 02 步填写要点后点击“开始核对”。</div>';
+    $('extraPanel').style.display = 'none';
+    $('resultPoints').innerHTML = '<div class="empty">核对后自动生成。</div>';
+    $('resultHint').textContent = '尚未核对';
+    $('mTotal').textContent = '0'; $('mCovered').textContent = '0';
+    $('mPartial').textContent = '0'; $('mMissing').textContent = '0';
+    $('mCoveredSub').textContent = '覆盖率 —';
+    return;
+  }
+
+  const m = r.metrics;
+  $('mTotal').textContent = m.total;
+  $('mCovered').textContent = m.covered;
+  $('mPartial').textContent = m.partial;
+  $('mMissing').textContent = m.missing;
+  const avg = r.items.length ? Math.round(r.items.reduce((a, i) => a + (i.coverage || 0), 0) / r.items.length * 100) : 0;
+  $('mCoveredSub').textContent = '覆盖率 ' + avg + '%';
+  $('resultHint').textContent = '核对时间 ' + new Date(r.at).toLocaleString('zh-CN') + (r.engine === 'llm' ? ' · 含大模型语义判断' : ' · 本地规则');
+  $('engineBadge').textContent = r.engine === 'llm' ? '大模型增强' : '本地规则';
+
+  const rows = r.items.filter(it => state.filter === 'all' || it.status !== 'covered');
+  if (!rows.length){
+    wrap.innerHTML = '<div class="empty">当前筛选下没有条目。全部要点均已在录音中得到覆盖。</div>';
+  } else {
+    const BADGE = {covered: ['ok', '已覆盖'], partial: ['warn', '记录不完整'], missing: ['bad', '录音未提及']};
+    let html = '<table class="tbl"><colgroup><col style="width:38px"><col style="width:26%"><col style="width:110px"><col style="width:33%"><col></colgroup>' +
+      '<thead><tr><th>#</th><th>我的要点</th><th>状态</th><th>录音中的对应内容</th><th>漏掉的细节</th></tr></thead><tbody>';
+    rows.forEach(it => {
+      const b = BADGE[it.status] || BADGE.missing;
+      const pct = Math.round((it.coverage || 0) * 100);
+      const tm = it.evidenceStart != null ? '<span class="tm" data-seek="' + it.evidenceStart + '">' + fmtTime(it.evidenceStart) + '</span>' : '';
+      const ev = it.evidence ? '<div class="ev">' + tm + esc(it.evidence) + '</div>' : '<span class="mini">录音中未找到对应内容</span>';
+      const gaps = (it.missing && it.missing.length)
+        ? '<ul class="gap-list">' + it.missing.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+        : '<span class="mini">—</span>';
+      html += '<tr><td class="num-cell">' + String(it.idx).padStart(2, '0') + '</td>' +
+        '<td><span class="pt">' + esc(it.note) + '</span></td>' +
+        '<td><span class="badge ' + b[0] + '">' + b[1] + ' ' + pct + '%</span></td>' +
+        '<td>' + ev + '</td><td>' + gaps + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  if (r.extra && r.extra.length){
+    $('extraPanel').style.display = '';
+    $('extraBox').innerHTML = '<div class="mini" style="margin-bottom:10px">下面这些事项在录音里出现过，但你的手动要点没有覆盖到，逐条回听确认是否需要补记。</div>' +
+      r.extra.map(e => {
+        const tm = e.start != null ? '<span class="tm" data-seek="' + e.start + '">' + fmtTime(e.start) + '</span>' : '';
+        return '<div class="point-item"><span class="d"></span><div class="tx"><div class="t">' + esc(e.text) + '</div>' +
+          (e.evidence ? '<div class="ev" style="margin-top:4px">' + tm + esc(e.evidence) + '</div>' : '') +
+          (e.cat ? '<div class="m">' + esc(e.cat) + '</div>' : '') + '</div></div>';
+      }).join('');
+  } else {
+    $('extraPanel').style.display = 'none';
+    $('extraBox').innerHTML = '';
+  }
+
+  renderPoints($('resultPoints'), r.points || [], {summary: r.engine === 'llm' ? state.llmSummary : ''});
+  renderPoints($('pointBox'), r.points || [], {summary: r.engine === 'llm' ? state.llmSummary : ''});
+
+  document.querySelectorAll('.seg.hit').forEach(el => el.classList.remove('hit'));
+  const hits = r.items.map(i => i.evidenceStart).filter(t => t != null);
+  if (hits.length && state.segs.length){
+    document.querySelectorAll('#segList .seg').forEach(el => {
+      const i = Number(el.dataset.i);
+      const st = state.segs[i] && state.segs[i].start;
+      if (st == null) return;
+      if (hits.some(h => Math.abs(h - st) < 4)) el.classList.add('hit');
+    });
+  }
+  updateChrome();
+}
+
+/* =====================================================================
+   7. 核对流程
+   ===================================================================== */
+function autoExtract(msg){
+  if (!state.segs.length){ toast('还没有逐字稿，无法提炼。', 'err'); return; }
+  state.points = localExtractPoints(state.segs);
+  renderPoints($('pointBox'), state.points, {});
+  if (msg) toast(msg + '（' + state.points.length + ' 条）', 'ok');
+}
+
+async function doCompare(){
+  if (state.busy) return;
+  const notes = parseNotes($('manualNotes').value);
+  if (!notes.length){
+    toast('请先在第 02 步填写至少一条手动要点。', 'err');
+    setView('notes');
+    return;
+  }
+  if (!state.segs.length){
+    if (state.transcript){
+      state.segs = pseudoSegments(state.transcript);
+    } else {
+      toast('还没有逐字稿：请先载入录音并转写，或粘贴文字稿。', 'err');
+      setView('audio');
+      return;
+    }
+  }
+  state.notes = notes;
+  saveDraft();
+
+  saveDraft();
+  const btn = $('btnCompare');
+  setBusy(true, btn, '核对中…');
+  showProg(true, 0.03, '逐条比对…');
+  try {
+    let r;
+    if (llmReady()){
+      try {
+        r = await runLlmCompare(notes, (p, m) => showProg(true, p, m));
+      } catch (e) {
+        toast('大模型比对失败，已回退本地规则：' + e.message, 'err');
+        showProg(true, 0.5, '本地规则兜底计算…');
+        r = runLocalCompare(notes, state.segs);
+      }
+    } else {
+      showProg(true, 0.2, '本地规则比对…');
+      await new Promise(res => setTimeout(res, 60));
+      r = runLocalCompare(notes, state.segs);
+    }
+    state.result = r;
+    showProg(false);
+    setView('compare');
+    renderResult();
+    toast('核对完成：' + r.metrics.covered + ' 条已覆盖，' + r.metrics.partial + ' 条记录不完整，' + r.metrics.missing + ' 条未提及', 'ok');
+  } catch (e) {
+    showProg(false);
+    toast('核对失败：' + e.message, 'err');
+  } finally {
+    setBusy(false, btn);
+    updateChrome();
+  }
+}
+
+/* =====================================================================
+   8. 导出
+   ===================================================================== */
+function download(name, text, mime){
+  const blob = new Blob([text], {type: mime || 'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+
+function stampName(prefix, ext){
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const base = (state.audio && state.audio.name ? state.audio.name.replace(/\.\w+$/, '') : '通话');
+  return prefix + '_' + base + '_' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + ext;
+}
+
+function buildMarkdown(){
+  const r = state.result;
+  const mdSafe = s => S(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const lines = [];
+  lines.push('# 通话录音要点核对报告');
+  lines.push('');
+  lines.push('- 生成时间：' + new Date().toLocaleString('zh-CN'));
+  if (state.audio) lines.push('- 录音文件：' + state.audio.name + '（' + fmtSize(state.audio.size) + '，时长 ' + fmtTime(state.audio.dur || 0) + '）');
+  lines.push('- 核对引擎：' + (r.engine === 'llm' ? '本地规则 + 大模型语义判断' : '本地规则'));
+  lines.push('');
+  lines.push('## 一、概览');
+  lines.push('');
+  const avg = r.items.length ? Math.round(r.items.reduce((a, i) => a + (i.coverage||0),0) / r.items.length * 100) : 0;
+  lines.push('| 指标 | 数值 |');
+  lines.push('| --- | --- |');
+  lines.push('| 手动要点条数 | ' + r.metrics.total + ' |');
+  lines.push('| 录音已覆盖 | ' + r.metrics.covered + ' 条 |');
+  lines.push('| 记录不完整 | ' + r.metrics.partial + ' 条 |');
+  lines.push('| 录音未提及 | ' + r.metrics.missing + ' 条 |');
+  lines.push('| 平均覆盖率 | ' + avg + '% |');
+  lines.push('');
+  lines.push('## 二、逐条对照');
+  lines.push('');
+  lines.push('| # | 我的要点 | 状态 | 覆盖率 | 录音中的对应内容 | 漏掉的细节 |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  const ST = {covered:'已覆盖', partial:'记录不完整', missing:'录音未提及'};
+  r.items.forEach(it => {
+    const ev = it.evidenceStart != null
+      ? '[' + fmtTime(it.evidenceStart) + '] ' + mdSafe(it.evidence)
+      : mdSafe(it.evidence || '未找到对应内容');
+    lines.push('| ' + it.idx + ' | ' + mdSafe(it.note) + ' | ' + (ST[it.status] || '') + ' | ' +
+      Math.round((it.coverage||0)*100) + '% | ' + ev + ' | ' + mdSafe((it.missing||[]).join('、') || '—') + ' |');
+  });
+  lines.push('');
+  if (r.extra && r.extra.length){
+    lines.push('## 三、录音里提到、但没记录的事项');
+    lines.push('');
+    r.extra.forEach(e => {
+      const tm = e.start != null ? '（' + fmtTime(e.start) + '）' : '';
+      lines.push('- ' + mdSafe(e.text) + tm + (e.evidence ? '\n  > ' + mdSafe(e.evidence) : ''));
+    });
+    lines.push('');
+  }
+  if (r.points && r.points.length){
+    lines.push('## 四、录音要点清单');
+    lines.push('');
+    if (state.llmSummary && r.engine === 'llm') lines.push('**通话概要：** ' + mdSafe(state.llmSummary), '');
+    CAT_ORDER.forEach(cat => {
+      const list = r.points.filter(p => p.cat === cat);
+      if (!list.length) return;
+      lines.push('### ' + cat);
+      lines.push('');
+      list.forEach(p => {
+        const tm = p.start != null ? '（' + fmtTime(p.start) + '）' : '';
+        lines.push('- ' + mdSafe(p.text) + tm);
+      });
+      lines.push('');
+    });
+  }
+  lines.push('---');
+  lines.push('');
+  lines.push('> 说明：状态判定基于逐字稿的字面与语义覆盖程度。标为“录音未提及”的条目，有可能是录音质量差或说话人语速快导致识别遗漏，建议回听对应时段确认。');
+  return lines.join('\n');
+}
+
+function exportMd(){
+  if (!state.result){ toast('还没有核对结果，先执行核对。', 'err'); return; }
+  download(stampName('核对报告', '.md'), buildMarkdown(), 'text/markdown;charset=utf-8');
+}
+function exportJson(){
+  if (!state.result){ toast('还没有核对结果，先执行核对。', 'err'); return; }
+  const payload = {
+    tool: 'call-review-desk',
+    generatedAt: new Date().toISOString(),
+    audio: state.audio ? {name: state.audio.name, size: state.audio.size, duration: state.audio.dur} : null,
+    notes: state.notes,
+    result: state.result,
+    transcript: state.transcript,
+    segments: state.segs,
+  };
+  download(stampName('核对数据', '.json'), JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+}
+
+/* =====================================================================
+   9. 草稿保存
+   ===================================================================== */
+const DRAFT_KEY = 'callReview.draft.v1';
+let draftTimer = null;
+function saveDraft(){
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        transcript: state.transcript,
+        segs: state.segs,
+        notes: $('manualNotes').value,
+        points: state.points,
+        savedAt: Date.now(),
+      }));
+    } catch (e) {}
+  }, 700);
+}
+function loadDraft(){
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.notes) $('manualNotes').value = d.notes;
+    if (d.transcript){
+      state.transcript = d.transcript;
+      $('transcriptEdit').value = d.transcript;
+      $('textEditWrap').style.display = '';
+    }
+    if (Array.isArray(d.segs) && d.segs.length) state.segs = d.segs;
+    if (Array.isArray(d.points) && d.points.length){
+      state.points = d.points;
+      renderPoints($('pointBox'), state.points, {});
+    }
+    if (state.segs.length) renderSegs();
+    renderNotesPreview();
+  } catch (e) {}
+}
+
+/* =====================================================================
+   10. 文件与文字稿
+   ===================================================================== */
+async function handleAudioFile(file){
+  if (!file) return;
+  const nameOk = /\.(mp3|wav|m4a|ogg|oga|aac|flac|amr|wma|opus|webm|mp4)$/i.test(file.name);
+  if (!(file.type && file.type.startsWith('audio')) && !nameOk){
+    toast('请选择音频文件（mp3 / wav / m4a / ogg 等）。', 'err');
+    return;
+  }
+  if (state.audio && state.audio.url) URL.revokeObjectURL(state.audio.url);
+  state.audio = {file, name: file.name, size: file.size, url: URL.createObjectURL(file), pcm: null, dur: null};
+  $('audioName').textContent = file.name;
+  $('audioInfo').textContent = fmtSize(file.size) + ' · 读取时长中…';
+  $('audioBox').classList.add('on');
+  $('drop').style.display = 'none';
+  $('player').src = state.audio.url;
+  updateChrome();
+
+  try {
+    const buf = await decodeFile(file);
+    state.audio.dur = buf.duration;
+    $('audioInfo').textContent = fmtSize(file.size) + ' · ' + fmtTime(buf.duration);
+    drawWave(buf);
+    if (buf.duration > 90 * 60) toast('录音超过 90 分钟，转写会切成较多片段、耗时较长。', 'ok');
+  } catch (e) {
+    $('audioInfo').textContent = fmtSize(file.size) + ' · 浏览器无法解码该格式';
+    $('waveTip').textContent = '无法解码波形';
+    toast('这个格式浏览器解不开（常见于 amr / wma）。可先转成 mp3 或 m4a，或直接粘贴文字稿。', 'err');
+  }
+  updateChrome();
+}
+
+function parseTimedText(text){
+  const t = S(text).replace(/\r/g, '');
+  const blocks = t.split(/\n{2,}/);
+  const segs = [];
+  const tc = /(\d{1,2}):(\d{2}):(\d{2})[.,](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[.,](\d{1,3})/;
+  blocks.forEach(b => {
+    const m = b.match(tc);
+    if (!m) return;
+    const body = b.split('\n').filter(l => !tc.test(l) && !/^\d+$/.test(l.trim()) && !/^WEBVTT/i.test(l)).join(' ').trim();
+    if (!body) return;
+    segs.push({
+      start: Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000,
+      end: Number(m[5]) * 3600 + Number(m[6]) * 60 + Number(m[7]) + Number(m[8]) / 1000,
+      text: body,
+    });
+  });
+  return segs;
+}
+
+async function handleTextFile(file){
+  if (!file) return;
+  if (/\.docx$/i.test(file.name)){
+    toast('不直接解析 docx，请在 Word 里另存为 txt 后再导入。', 'err');
+    return;
+  }
+  const txt = await file.text();
+  applyTranscriptText(txt);
+  toast('已导入文字稿：' + txt.length + ' 字', 'ok');
+}
+
+function applyTranscriptText(txt){
+  const raw = S(txt).replace(/\r/g, '');
+  let segs = parseTimedText(raw);
+  if (!segs.length) segs = pseudoSegments(raw);
+  state.segs = segs;
+  state.transcript = segs.length ? segs.map(s => s.text).join('\n') : raw;
+  $('transcriptEdit').value = raw;
+  $('textEditWrap').style.display = '';
+  renderSegs();
+  autoExtract('已按文字稿生成录音要点');
+  saveDraft();
+  updateChrome();
+}
+
+/* =====================================================================
+   11. 设置抽屉
+   ===================================================================== */
+function openDrawer(){
+  fillCfgForm();
+  $('scrim').classList.add('on');
+  $('drawer').classList.add('on');
+}
+function closeDrawer(){
+  $('scrim').classList.remove('on');
+  $('drawer').classList.remove('on');
+}
+function fillCfgForm(){
+  const a = state.cfg.asr, l = state.cfg.llm;
+  $('asrPreset').value = a.preset || 'custom';
+  $('asrBase').value = a.base || '';
+  $('asrModel').value = a.model || '';
+  $('asrKey').value = a.key || '';
+  $('asrLang').value = a.lang || 'zh';
+  $('llmPreset').value = l.preset || 'custom';
+  $('llmBase').value = l.base || '';
+  $('llmModel').value = l.model || '';
+  $('llmKey').value = l.key || '';
+}
+function readCfgForm(){
+  const ps = PRESETS.asr[$('asrPreset').value];
+  state.cfg.asr = {
+    preset: $('asrPreset').value,
+    base: $('asrBase').value.trim(),
+    model: $('asrModel').value.trim(),
+    key: $('asrKey').value.trim(),
+    lang: $('asrLang').value,
+    // 调用方式跟随预设；自定义时按 multipart 走标准 OpenAI 兼容接口
+    style: (ps && ps.style) || 'multipart',
+  };
+  state.cfg.llm = {
+    preset: $('llmPreset').value,
+    base: $('llmBase').value.trim(),
+    model: $('llmModel').value.trim(),
+    key: $('llmKey').value.trim(),
+  };
+}
+
+/* =====================================================================
+   12. 事件绑定
+   ===================================================================== */
+function bindEvents(){
+  document.querySelectorAll('.step').forEach(el => {
+    el.addEventListener('click', () => setView(el.dataset.view));
+  });
+
+  const drop = $('drop');
+  drop.addEventListener('click', () => $('fileInput').click());
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('over');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleAudioFile(f);
+  });
+  $('fileInput').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) handleAudioFile(f);
+    e.target.value = '';
+  });
+  $('btnChangeFile').addEventListener('click', () => $('fileInput').click());
+  $('btnUseInbox').addEventListener('click', () => {
+    $('textEditWrap').style.display = '';
+    $('transcriptEdit').focus();
+    toast('把逐字稿粘贴到下方文本框，再点“保存逐字稿”。', 'ok');
+  });
+
+  $('btnTranscribe').addEventListener('click', async () => {
+    if (state.busy) return;
+    if (!state.audio){ toast('请先载入录音文件，或改用“粘贴文字稿”。', 'err'); return; }
+    if (!asrReady()){
+      toast('尚未配置云端转写：打开“设置”填写接口地址、模型与 Key，或直接粘贴文字稿。', 'err');
+      openDrawer();
+      return;
+    }
+    const btn = $('btnTranscribe');
+    setBusy(true, btn, '转写中…');
+    showProg(true, 0, '准备中…');
+    try {
+      const r = await runTranscribe((p, m) => showProg(true, p, m));
+      state.segs = r.segs;
+      state.transcript = r.text;
+      $('transcriptEdit').value = r.text;
+      $('textEditWrap').style.display = '';
+      renderSegs();
+      showProg(false);
+      autoExtract('转写完成，已生成录音要点');
+      saveDraft();
+    } catch (e) {
+      showProg(false);
+      toast('转写失败：' + e.message, 'err');
+    } finally {
+      setBusy(false, btn);
+      updateChrome();
+    }
+  });
+
+  $('btnImportText').addEventListener('click', () => $('textInput').click());
+  $('textInput').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) await handleTextFile(f);
+    e.target.value = '';
+  });
+  $('btnPasteText').addEventListener('click', () => {
+    $('textEditWrap').style.display = '';
+    const ta = $('transcriptEdit');
+    ta.focus();
+    toast('把文字稿粘贴到这个框里（Ctrl+V），再点“保存逐字稿”。', 'ok');
+  });
+  $('btnApplyTranscript').addEventListener('click', () => {
+    const v = $('transcriptEdit').value.trim();
+    if (!v){ toast('文本框是空的。', 'err'); return; }
+    applyTranscriptText(v);
+    toast('逐字稿已保存并重新切分。', 'ok');
+  });
+  $('btnBuildSegs').addEventListener('click', () => {
+    const v = $('transcriptEdit').value.trim();
+    if (!v){ toast('文本框是空的。', 'err'); return; }
+    state.segs = pseudoSegments(v);
+    state.transcript = state.segs.map(s => s.text).join('\n');
+    renderSegs(); saveDraft();
+    toast('已按段落重新切分为 ' + state.segs.length + ' 段。', 'ok');
+  });
+
+  $('btnExtract').addEventListener('click', () => autoExtract('已重新提炼'));
+
+  $('manualNotes').addEventListener('input', () => { renderNotesPreview(); saveDraft(); });
+  $('btnClearNotes').addEventListener('click', () => {
+    $('manualNotes').value = ''; state.notes = []; renderNotesPreview(); saveDraft(); updateChrome();
+  });
+  $('btnExportNotes').addEventListener('click', () => {
+    const notes = parseNotes($('manualNotes').value);
+    if (!notes.length){ toast('没有要点可导出。', 'err'); return; }
+    download(stampName('手动要点', '.txt'), notes.map((n, i) => (i+1) + '. ' + n).join('\n'), 'text/plain;charset=utf-8');
+  });
+  $('btnLoadDemo').addEventListener('click', () => {
+    $('manualNotes').value = [
+      '客户是西安一家环保工程公司的采购负责人刘经理',
+      '需要 5 台防爆等级的采集终端，用在厂区污水站',
+      '要求 10 月 20 日前到货安装，赶在环保验收之前',
+      '预算 8 万以内，要求开 13% 增值税专用发票',
+      '客户担心现场没有市电，问能不能太阳能供电',
+      '下周三下午三点再电话确认合同条款和付款方式',
+    ].join('\n');
+    renderNotesPreview(); saveDraft();
+    toast('已填入示例要点，可直接修改或清空。', 'ok');
+  });
+
+  $('btnCompare').addEventListener('click', doCompare);
+  $('btnRerun').addEventListener('click', doCompare);
+  $('btnFilterAll').addEventListener('click', () => { state.filter = 'all'; renderResult(); });
+  $('btnFilterBad').addEventListener('click', () => { state.filter = 'bad'; renderResult(); });
+
+  $('btnExportMd').addEventListener('click', exportMd);
+  $('btnExportJson').addEventListener('click', exportJson);
+  $('btnPrint').addEventListener('click', () => {
+    if (!state.result){ toast('还没有核对结果。', 'err'); return; }
+    setView('compare');
+    setTimeout(() => window.print(), 120);
+  });
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-seek]');
+    if (el){
+      const t = el.getAttribute('data-seek');
+      if (t !== null && t !== '') seekTo(Number(t));
+    }
+  });
+
+  $('btnSettingsTop').addEventListener('click', openDrawer);
+  $('btnCloseDrawer').addEventListener('click', closeDrawer);
+  $('scrim').addEventListener('click', closeDrawer);
+  $('asrPreset').addEventListener('change', () => {
+    const p = PRESETS.asr[$('asrPreset').value];
+    if (p && p.base){ $('asrBase').value = p.base; $('asrModel').value = p.model; }
+  });
+  $('btnAsrDefault').addEventListener('click', () => {
+    const p = PRESETS.asr[$('asrPreset').value];
+    if (!p || !p.base){ toast('自定义预设没有默认值，请手动填写。', 'ok'); return; }
+    $('asrBase').value = p.base; $('asrModel').value = p.model;
+  });
+  $('llmPreset').addEventListener('change', () => {
+    const p = PRESETS.llm[$('llmPreset').value];
+    if (p && p.base){ $('llmBase').value = p.base; $('llmModel').value = p.model; }
+  });
+  $('btnLlmDefault').addEventListener('click', () => {
+    const p = PRESETS.llm[$('llmPreset').value];
+    if (!p || !p.base){ toast('自定义预设没有默认值，请手动填写。', 'ok'); return; }
+    $('llmBase').value = p.base; $('llmModel').value = p.model;
+  });
+  $('btnSaveConfig').addEventListener('click', () => {
+    readCfgForm(); saveCfg(); updateChrome(); closeDrawer();
+    toast('配置已保存到本机。', 'ok');
+  });
+  $('btnClearConfig').addEventListener('click', () => {
+    $('asrKey').value = ''; $('llmKey').value = '';
+    readCfgForm(); saveCfg(); updateChrome();
+    toast('密钥已清空。', 'ok');
+  });
+  $('btnExportConfig').addEventListener('click', () => {
+    readCfgForm();
+    const c = {
+      asr: {preset: state.cfg.asr.preset, base: state.cfg.asr.base, model: state.cfg.asr.model, lang: state.cfg.asr.lang},
+      llm: {preset: state.cfg.llm.preset, base: state.cfg.llm.base, model: state.cfg.llm.model},
+    };
+    download('通话核对工具_预置配置.json', JSON.stringify(c, null, 2), 'application/json;charset=utf-8');
+  });
+  $('btnImportConfig').addEventListener('click', () => $('configInput').click());
+  $('configInput').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const c = JSON.parse(await f.text());
+      if (c.asr) Object.assign(state.cfg.asr, c.asr, {key: state.cfg.asr.key});
+      if (c.llm) Object.assign(state.cfg.llm, c.llm, {key: state.cfg.llm.key});
+      saveCfg(); fillCfgForm(); updateChrome();
+      toast('预置配置已导入（密钥仍用本机已有的）。', 'ok');
+    } catch (err) {
+      toast('配置文件解析失败：' + err.message, 'err');
+    }
+  });
+
+  $('btnClearTop').addEventListener('click', () => {
+    if (!confirm('清空当前录音、逐字稿、要点和核对结果？（已保存的配置不会清除）')) return;
+    if (state.audio && state.audio.url) URL.revokeObjectURL(state.audio.url);
+    state.audio = null; state.segs = []; state.transcript = ''; state.points = [];
+    state.result = null; state.llmSummary = ''; state.filter = 'all';
+    $('manualNotes').value = '';
+    $('transcriptEdit').value = '';
+    $('audioBox').classList.remove('on');
+    $('drop').style.display = '';
+    $('textEditWrap').style.display = 'none';
+    $('pointBox').innerHTML = '<div class="empty">尚未提炼。载入逐字稿后点击右上角“重新提炼”，或在第 03 步开始核对时自动提炼。</div>';
+    $('player').removeAttribute('src');
+    renderSegs(); renderNotesPreview(); renderResult();
+    localStorage.removeItem(DRAFT_KEY);
+    setView('audio');
+    toast('已清空。', 'ok');
+  });
+
+  let rt = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      if (state.audio && state.audio.file){
+        decodeFile(state.audio.file).then(drawWave).catch(() => {});
+      }
+    }, 500);
+  });
+}
+
+/* =====================================================================
+   13. 启动
+   ===================================================================== */
+loadCfg();
+bindEvents();
+updateChrome();
+loadDraft();
+renderResult();
+$('transcribeHint').textContent = asrReady()
+  ? '已配置转写服务，音频按 2 分钟切片顺序上传。'
+  : '未配置转写服务；可直接导入或粘贴文字稿，比对仍可离线完成。';
+</script>
+</body>
+</html>
